@@ -12,7 +12,7 @@
 html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
 header{display:flex;gap:8px;align-items:center;padding:8px 12px}
-h1{font:600 20px Georgia,serif;margin:0 auto 0 0}
+h1{font:600 20px Georgia,serif;margin:0}
 #map{flex:1}
 button,input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ink);border-radius:6px;padding:8px}
 dialog{background:var(--bg);color:var(--ink);border:2px solid var(--acc);border-radius:10px;width:min(88vw,360px)}
@@ -65,12 +65,23 @@ header{flex-wrap:wrap}
 #barra{position:absolute;z-index:1000;left:50%;bottom:28px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;width:max-content;max-width:92%;padding:10px 14px;border-radius:18px;background:var(--bg);box-shadow:0 8px 24px #0007}
 #barra[hidden]{display:none}
 #barra button:disabled{opacity:.4}
+#paesi{font-size:15px;padding:5px 12px;border-radius:99px;background:#ffffff22;margin-right:8px}
+#paesi:empty{display:none}
+h1{margin-right:8px}
+header #elenco{margin-left:auto}
+.lista{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.voce{display:flex;flex-direction:column;text-align:left;gap:3px;border-radius:14px;padding:10px 14px}
+.voce small{opacity:.75}
+.corpo select{margin:0 6px 6px 0}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 </head>
 <body>
 <header>
   <h1>📍 I miei posti (<span id="n">0</span>)</h1>
+  <b id="paesi"></b>
+  <button id="elenco">📋 Viaggi</button>
   <button id="perc">🛣️ Percorso</button>
   <button id="exp">Esporta</button>
   <button id="imp">Importa</button>
@@ -183,10 +194,86 @@ $('zoom').onkeydown = e => {
   if (e.key === 'ArrowRight') mostra(foto, n + 1);
 };
 
+// Paesi: confini e nomi italiani
+let confini = null;
+const CDN = 'https://cdn.jsdelivr.net/npm/';
+const json = u => fetch(CDN + u).then(x => { if (!x.ok) throw 0; return x.json(); });
+function dentro(x, y, anello) {
+  let si = false;
+  for (let i = 0, j = anello.length - 1; i < anello.length; j = i++) {
+    const [ax, ay] = anello[i], [bx, by] = anello[j];
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) si = !si;
+  }
+  return si;
+}
+const poligoni = g => g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+function paese(lat, lng) {
+  const c = confini.find(c => poligoni(c.geometry).some(p => dentro(lng, lat, p[0]) && !p.slice(1).some(b => dentro(lng, lat, b))));
+  if (c) return c.nome;
+  let vicino = null, min = 0.25; // punti sulla costa: entro circa 50 km
+  confini.forEach(c => poligoni(c.geometry).forEach(p => p[0].forEach(([x, y]) => {
+    const d = (x - lng) ** 2 + (y - lat) ** 2;
+    if (d < min) { min = d; vicino = c.nome; }
+  })));
+  return vicino;
+}
+const paesiDi = p => confini ? [...new Set((p.tappe || [[p.lat, p.lng]]).map(t => paese(t[0], t[1])).filter(Boolean))] : [];
+function contaPaesi() {
+  const n = new Set(posti.flatMap(paesiDi)).size;
+  $('paesi').textContent = confini ? n + (n === 1 ? ' Paese' : ' Paesi') : '';
+}
+Promise.all([json('world-atlas@2.0.2/countries-50m.json'), json('i18n-iso-countries@7.14.0/codes.json'), json('i18n-iso-countries@7.14.0/langs/it.json')])
+  .then(([mondo, codici, it]) => {
+    confini = topojson.feature(mondo, mondo.objects.countries).features.map(f => {
+      const codice = codici.find(c => c[2] === f.id);
+      const nome = codice && [].concat(it.countries[codice[0]] || [])[0];
+      return { geometry: f.geometry, nome: nome || f.properties.name };
+    });
+    contaPaesi();
+  }).catch(() => $('paesi').textContent = 'Paesi non disponibili');
+
+// elenco dei viaggi
+let anno = '', persona = '';
+const nomi = p => (p.chi || '').split(',').map(c => c.trim()).filter(Boolean);
+function vai(i) {
+  const p = posti[i];
+  if (p.tappe) map.fitBounds(p.tappe, { padding: [60, 60] }); else map.setView([p.lat, p.lng], 7);
+  apriPannello[i]();
+}
+function mostraElenco() {
+  const box = el('div', '', 'corpo'), lista = el('div', '', 'lista');
+  const scelta = (titolo, valori, attuale, cambia) => {
+    const sel = document.createElement('select');
+    sel.append(new Option(titolo, ''), ...[...new Set(valori)].sort().map(v => new Option(v, v)));
+    sel.value = attuale;
+    sel.onchange = () => { cambia(sel.value); mostraElenco(); };
+    return sel;
+  };
+  const chiudi = el('button', '✕', 'chiudi');
+  chiudi.onclick = chiudiPannello;
+  box.append(el('h2', 'I miei viaggi'),
+    scelta('Tutti gli anni', posti.map(p => (p.data || '').slice(0, 4)).filter(Boolean), anno, v => anno = v),
+    scelta('Tutte le persone', posti.flatMap(nomi), persona, v => persona = v), lista);
+  posti.map((p, i) => [p, i])
+    .filter(([p]) => (!anno || (p.data || '').startsWith(anno)) && (!persona || nomi(p).includes(persona)))
+    .sort(([a], [b]) => (b.data || '').localeCompare(a.data || ''))
+    .forEach(([p, i]) => {
+      const voce = el('button', '', 'voce');
+      voce.append(el('b', (p.tappe ? '🛣️ ' : '') + p.nome), el('small', [periodo(p), paesiDi(p).join(', ')].filter(Boolean).join(' | ')));
+      voce.onclick = () => vai(i);
+      lista.append(voce);
+    });
+  if (!lista.children.length) lista.append(el('p', 'Nessun viaggio trovato.'));
+  $('pannello').replaceChildren(chiudi, box);
+  $('pannello').hidden = false;
+}
+$('elenco').onclick = mostraElenco;
+
 function disegna() {
   layer.clearLayers();
   chiudiPannello();
   $('n').textContent = posti.length;
+  contaPaesi();
   posti.forEach((p, i) => {
     const box = el('div', '', 'scheda');
     const tutte = p.foto ? [].concat(p.foto) : [];
