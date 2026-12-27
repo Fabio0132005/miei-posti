@@ -373,16 +373,48 @@ $('f').onsubmit = async e => {
   }
 };
 
+// salvataggio a righe: un posto o una foto per riga, così regge anche file molto grandi
+function impacchetta(lista) {
+  const righe = ['MIEIPOSTI2\n'];
+  lista.forEach(({ foto, ...p }) => {
+    righe.push(JSON.stringify(p) + '\n');
+    [].concat(foto || []).forEach(src => righe.push(JSON.stringify({ f: src }) + '\n'));
+  });
+  return new Blob(righe, { type: 'application/json' });
+}
+async function spacchetta(file) {
+  if (await file.slice(0, 10).text() !== 'MIEIPOSTI2') return JSON.parse(await file.text()); // vecchi salvataggi
+  const lista = [], lettore = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  let pezzi = [], prima = true;
+  const riga = t => {
+    if (prima) { prima = false; return; }
+    if (!t) return;
+    const o = JSON.parse(t);
+    if (o.f) { const p = lista[lista.length - 1]; (p.foto = p.foto || []).push(o.f); } else lista.push(o);
+  };
+  for (;;) {
+    const { value, done } = await lettore.read();
+    if (done) break;
+    const parti = value.split('\n');
+    pezzi.push(parti[0]);
+    for (let k = 1; k < parti.length; k++) { riga(pezzi.join('')); pezzi = [parti[k]]; }
+  }
+  riga(pezzi.join(''));
+  return lista;
+}
 $('exp').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(posti)], { type: 'application/json' }));
-  a.download = 'i-miei-posti.json';
-  a.click();
+  try {
+    const blob = impacchetta(posti), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'i-miei-posti.json';
+    document.body.append(a); a.click(); a.remove();
+    alert('Salvataggio pronto (' + (blob.size / 1e6).toFixed(1) + ' MB): lo trovi nei Download.');
+  } catch (e) { alert('Esportazione non riuscita: ' + e.message); }
 };
 $('imp').onclick = () => $('file').click();
 $('file').onchange = async () => {
   try {
-    const nuovi = JSON.parse(await $('file').files[0].text());
+    const nuovi = await spacchetta($('file').files[0]);
     if (!Array.isArray(nuovi) || !nuovi.every(p => isFinite(p.lat) && isFinite(p.lng))) throw 0;
     if (confirm('Sostituire i posti attuali con quelli del file?')) salva(nuovi);
   } catch (e) { alert('Questo file non è un salvataggio valido.'); }
