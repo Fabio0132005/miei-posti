@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>I miei posti</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#eef4f3;--ink:#12343b;--acc:#b3245c}
+@media(prefers-color-scheme:dark){:root{--bg:#10252a;--ink:#e3f0ee;--acc:#ff7fac}}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px}
+h1{font:600 20px Georgia,serif;margin:0 auto 0 0}
+#map{flex:1}
+button,input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ink);border-radius:6px;padding:8px}
+dialog{background:var(--bg);color:var(--ink);border:2px solid var(--acc);border-radius:10px;width:min(88vw,360px)}
+form{display:flex;flex-direction:column;gap:8px}
+img{max-width:100%}
+#zoom{width:100vw;height:100vh;height:100dvh;max-width:100vw;max-height:100vh;box-sizing:border-box;margin:0;padding:12px;border:0;background:#000;color:#fff}
+#zoom[open]{display:flex;flex-direction:column;gap:8px}
+#zoom img{flex:1;min-height:0;width:100%;object-fit:contain}
+#zoom div{flex-wrap:wrap;display:flex;justify-content:center;gap:12px}
+#zoom button{background:#222;color:#fff;border-color:#fff}
+header{background:linear-gradient(100deg,#0f5e6e,#1d8a8a);color:#fff;padding:12px 16px;box-shadow:0 2px 8px #0005;z-index:1}
+h1{font:700 24px 'Fraunces',Georgia,serif}
+header button{color:#fff;background:#ffffff22;border-color:#ffffff66;border-radius:99px;padding:8px 16px}
+button{cursor:pointer}
+button:hover{filter:brightness(1.15)}
+.puntina{background:none;border:0;filter:drop-shadow(0 3px 3px #0006)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--ink)}
+.scheda h2{font:700 22px 'Fraunces',Georgia,serif;margin:0 0 4px}
+.scheda p{margin:8px 0}
+.stelle{color:#e9a800;letter-spacing:2px}
+.scheda button{margin:10px 8px 0 0;border-radius:99px;padding:6px 14px}
+.album{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.album img{width:100%;height:110px;object-fit:cover;border-radius:8px}
+.album img:first-child{grid-column:span 2;height:190px}
+dialog{border-radius:16px;box-shadow:0 12px 40px #0007}
+dialog::backdrop{background:#0008}
+#area{flex:1;position:relative;overflow:hidden}
+#map{position:absolute;inset:0;background:#a9d6ee}
+#pannello{position:absolute;z-index:1000;top:14px;right:14px;bottom:28px;width:min(420px,calc(100% - 28px));box-sizing:border-box;overflow:auto;padding:18px;border-radius:20px;background:var(--bg);box-shadow:0 14px 40px #0008}
+#pannello[hidden]{display:none}
+#pannello .chiudi{float:right;border-radius:99px;padding:5px 12px}
+#pannello h2{font-size:30px}
+.leaflet-control-zoom,.leaflet-control-layers{border:0!important;border-radius:14px!important;overflow:hidden;box-shadow:0 4px 14px #0005}
+#pannello{padding:0}
+#pannello .chiudi{float:none;position:absolute;top:12px;right:12px;z-index:2;width:36px;height:36px;padding:0;background:#0009;color:#fff;border:0}
+.testata{position:relative;padding:22px 20px 0}
+.testata.conFoto{padding:0;height:260px}
+.testata img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.conFoto .titolo{position:absolute;left:0;right:0;bottom:0;padding:50px 20px 14px;background:linear-gradient(transparent,#000d);color:#fff;pointer-events:none}
+.corpo{padding:14px 18px 20px}
+.dati{display:flex;flex-wrap:wrap;gap:8px}
+.dati span{padding:6px 12px;border-radius:99px;background:#1d8a8a33;font-size:14px}
+.scheda blockquote{margin:16px 0 0;padding:10px 14px;border-left:4px solid #e8445a;font:italic 17px Georgia,serif;white-space:pre-wrap}
+.scheda h3{font-size:15px;margin:18px 0 8px}
+.album img{cursor:zoom-in;transition:filter .15s}
+.album img:hover{filter:brightness(1.15)}
+.album img:first-child{grid-column:auto;height:110px}
+#zoom button:disabled{opacity:.3;cursor:default;filter:none}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
+</head>
+<body>
+<header>
+  <h1>📍 I miei posti (<span id="n">0</span>)</h1>
+  <button id="exp">Esporta</button>
+  <button id="imp">Importa</button>
+  <input id="file" type="file" accept=".json" hidden>
+</header>
+<main id="area"><div id="map"></div><aside id="pannello" hidden></aside></main>
+<dialog id="zoom">
+  <img id="grande" alt="">
+  <div id="info"></div>
+  <div><button id="prima">‹ Precedente</button><button id="copertina">★ Usa come copertina</button><button id="chiudi">Chiudi</button><button id="dopo">Successiva ›</button></div>
+</dialog>
+<dialog id="dlg">
+  <form id="f" method="dialog">
+    <input id="nome" placeholder="Nome del posto" required>
+    <label>Dal <input id="data" type="date"></label>
+    <label>Al <input id="fine" type="date"></label>
+    <input id="chi" placeholder="Chi c'era con te">
+    <select id="voto"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
+    <textarea id="note" rows="3" placeholder="Un ricordo"></textarea>
+    <input id="foto" type="file" accept="image/*" multiple>
+    <button>Salva posto</button>
+    <button type="button" id="no">Annulla</button>
+  </form>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'mieiPosti';
+let posti = [], punto, modifica = null;
+
+const map = L.map('map').setView([25, 10], 2);
+const esri = (nome, max) => L.tileLayer(
+  `https://server.arcgisonline.com/ArcGIS/rest/services/${nome}/MapServer/tile/{z}/{y}/{x}`,
+  { attribution: 'Tiles © Esri', maxNativeZoom: max, maxZoom: 19, updateWhenZooming: false, keepBuffer: 4 });
+const colori = esri('World_Street_Map', 19).addTo(map);
+L.control.layers({ 'A colori': colori, Satellite: esri('World_Imagery', 18) }).addTo(map);
+// segnaposto classico: piccolo da lontano, più grande avvicinandosi
+function puntina() {
+  const w = Math.max(18, Math.min(42, 18 + (map.getZoom() - map.getMinZoom()) * 4));
+  const h = Math.round(w * 1.45);
+  return L.divIcon({
+    className: 'puntina', iconSize: [w, h], iconAnchor: [w / 2, h - 2],
+    html: `<svg width="${w}" height="${h}" viewBox="0 0 40 58">
+      <ellipse cx="20" cy="55" rx="9" ry="3" fill="#0004"/>
+      <path d="M20 55C17 43 2 33 2 20a18 18 0 0 1 36 0c0 13-15 23-18 35z" fill="#ea4335" stroke="#a52714" stroke-width="2"/>
+      <circle cx="20" cy="20" r="7" fill="#7a150c"/></svg>`
+  });
+}
+const layer = L.layerGroup().addTo(map);
+function riempi() {
+  const lato = Math.max($('area').clientWidth, $('area').clientHeight);
+  map.invalidateSize();
+  map.setMinZoom(Math.ceil(Math.log2(lato / 256)));
+}
+map.options.worldCopyJump = true;
+map.options.maxBoundsViscosity = 1;
+map.setMaxBounds([[-85, -100000], [85, 100000]]);
+riempi();
+addEventListener('resize', riempi);
+map.on('zoomend', () => layer.eachLayer(m => m.setIcon(puntina())));
+function chiudiPannello() { $('pannello').hidden = true; }
+
+const db = new Promise((ok, no) => {
+  const q = indexedDB.open(KEY, 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('s');
+  q.onsuccess = () => ok(q.result);
+  q.onerror = () => no(q.error);
+});
+async function archivio(modo, lista) {
+  const d = await db;
+  return new Promise((ok, no) => {
+    const t = d.transaction('s', modo), st = t.objectStore('s');
+    const q = lista ? st.put(lista, 'posti') : st.get('posti');
+    t.oncomplete = () => ok(q.result);
+    t.onerror = t.onabort = () => no(t.error);
+  });
+}
+async function salva(lista) {
+  try { await archivio('readwrite', lista); posti = lista; disegna(); return true; }
+  catch (e) { alert('Non riesco a salvare: memoria piena o bloccata.'); return false; }
+}
+function el(tag, testo, classe) { const e = document.createElement(tag); e.textContent = testo; if (classe) e.className = classe; return e; }
+
+const giorno = d => d ? d.split('-').reverse().join('/') : '';
+const periodo = p => [p.data, p.fine].filter(Boolean).map(giorno).join(' - ');
+
+let foto = [], n = 0, aperto = null, apriPannello = [];
+function mostra(lista, k) {
+  foto = lista; n = Math.max(0, Math.min(k, lista.length - 1));
+  $('prima').disabled = n === 0;
+  $('dopo').disabled = n === lista.length - 1;
+  $('info').textContent = '';
+  $('grande').onload = () => $('info').textContent = `Foto ${n + 1} di ${foto.length}`;
+  $('grande').src = foto[n];
+  $('copertina').disabled = n === 0;
+  $('copertina').textContent = n === 0 ? '★ È la copertina' : '★ Usa come copertina';
+  if (!$('zoom').open) $('zoom').showModal();
+}
+$('prima').onclick = () => mostra(foto, n - 1);
+$('dopo').onclick = () => mostra(foto, n + 1);
+$('chiudi').onclick = () => $('zoom').close();
+$('copertina').onclick = async () => {
+  const i = aperto, scelta = foto[n];
+  const lista = [...posti];
+  lista[i] = { ...lista[i], foto: [scelta, ...foto.filter((_, k) => k !== n)] };
+  if (await salva(lista)) { $('zoom').close(); apriPannello[i](); }
+};
+$('zoom').onkeydown = e => {
+  if (e.key === 'ArrowLeft') mostra(foto, n - 1);
+  if (e.key === 'ArrowRight') mostra(foto, n + 1);
+};
+
+function disegna() {
+  layer.clearLayers();
+  chiudiPannello();
+  $('n').textContent = posti.length;
+  posti.forEach((p, i) => {
+    const box = el('div', '', 'scheda');
+    const tutte = p.foto ? [].concat(p.foto) : [];
+    const foto = (src, k) => { const img = new Image(); img.src = src; img.alt = ''; img.onclick = () => { aperto = i; mostra(tutte, k); }; return img; };
+    const testata = el('div', '', tutte.length ? 'testata conFoto' : 'testata');
+    if (tutte.length) testata.append(foto(tutte[0], 0));
+    const titolo = el('div', '', 'titolo');
+    titolo.append(el('h2', p.nome), el('div', '★'.repeat(+p.voto || 0) + '☆'.repeat(5 - (+p.voto || 0)), 'stelle'));
+    testata.append(titolo);
+    const corpo = el('div', '', 'corpo'), dati = el('div', '', 'dati');
+    if (periodo(p)) dati.append(el('span', '📅 ' + periodo(p)));
+    (p.chi || '').split(',').map(c => c.trim()).filter(Boolean).forEach(c => dati.append(el('span', c)));
+    corpo.append(dati);
+    if (p.note) corpo.append(el('blockquote', p.note));
+    if (tutte.length > 1) {
+      const album = el('div', '', 'album');
+      tutte.slice(1).forEach((src, k) => album.append(foto(src, k + 1)));
+      corpo.append(el('h3', 'Altri scatti (' + (tutte.length - 1) + ')'), album);
+    }
+    const m = el('button', '✏️ Modifica'), x = el('button', '🗑️ Elimina');
+    m.onclick = () => apri(i);
+    x.onclick = () => { if (confirm('Eliminare ' + p.nome + '?')) salva(posti.filter((_, j) => j !== i)); };
+    corpo.append(m, x);
+    box.append(testata, corpo);
+    L.marker([p.lat, p.lng], { icon: puntina(), title: p.nome }).on('click', apriPannello[i] = () => {
+      const chiudi = el('button', '✕', 'chiudi');
+      chiudi.onclick = chiudiPannello;
+      $('pannello').replaceChildren(chiudi, box);
+      $('pannello').hidden = false;
+      $('pannello').scrollTop = 0;
+    }).addTo(layer);
+  });
+}
+
+function apri(i) {
+  modifica = i;
+  $('f').reset();
+  const p = posti[i];
+  if (p) ['nome', 'data', 'fine', 'chi', 'voto', 'note'].forEach(k => $(k).value = p[k] || '');
+  chiudiPannello();
+  $('dlg').showModal();
+}
+map.on('click', e => {
+  if (!$('pannello').hidden) return chiudiPannello();
+  punto = e.latlng.wrap(); apri(null);
+});
+$('no').onclick = () => $('dlg').close();
+
+// salva la foto originale, senza ridimensionarla
+async function leggi(file) {
+  const url = await new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(file);
+  });
+  const img = new Image();
+  img.src = url;
+  await img.decode(); // scarta i formati che il browser non sa mostrare
+  return url;
+}
+
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  const p = modifica === null ? { lat: punto.lat, lng: punto.lng } : { ...posti[modifica] };
+  ['nome', 'data', 'fine', 'chi', 'voto', 'note'].forEach(k => p[k] = $(k).value);
+  try {
+    const nuove = await Promise.all([...$('foto').files].map(leggi));
+    if (nuove.length) p.foto = [].concat(p.foto || [], nuove);
+  } catch (err) { alert('Foto non leggibile, prova con un JPG.'); return; }
+  const lista = [...posti];
+  if (modifica === null) lista.push(p); else lista[modifica] = p;
+  if (await salva(lista)) $('dlg').close();
+};
+
+$('exp').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(posti)], { type: 'application/json' }));
+  a.download = 'i-miei-posti.json';
+  a.click();
+};
+$('imp').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  try {
+    const nuovi = JSON.parse(await $('file').files[0].text());
+    if (!Array.isArray(nuovi) || !nuovi.every(p => isFinite(p.lat) && isFinite(p.lng))) throw 0;
+    if (confirm('Sostituire i posti attuali con quelli del file?')) salva(nuovi);
+  } catch (e) { alert('Questo file non è un salvataggio valido.'); }
+  $('file').value = '';
+};
+archivio('readonly').then(v => {
+  posti = v || JSON.parse(localStorage.getItem(KEY) || '[]');
+  disegna();
+}).catch(() => alert('Questo browser non permette di salvare i dati.'));
+</script>
+</body>
+</html>
