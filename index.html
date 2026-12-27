@@ -61,17 +61,23 @@ dialog::backdrop{background:#0008}
 .album img:hover{filter:brightness(1.15)}
 .album img:first-child{grid-column:auto;height:110px}
 #zoom button:disabled{opacity:.3;cursor:default;filter:none}
+header{flex-wrap:wrap}
+#barra{position:absolute;z-index:1000;left:50%;bottom:28px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;width:max-content;max-width:92%;padding:10px 14px;border-radius:18px;background:var(--bg);box-shadow:0 8px 24px #0007}
+#barra[hidden]{display:none}
+#barra button:disabled{opacity:.4}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 </head>
 <body>
 <header>
   <h1>📍 I miei posti (<span id="n">0</span>)</h1>
+  <button id="perc">🛣️ Percorso</button>
   <button id="exp">Esporta</button>
   <button id="imp">Importa</button>
   <input id="file" type="file" accept=".json" hidden>
 </header>
-<main id="area"><div id="map"></div><aside id="pannello" hidden></aside></main>
+<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="barra" hidden><span id="conta"></span>
+  <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
 <dialog id="zoom">
   <img id="grande" alt="">
   <div id="info"></div>
@@ -124,7 +130,7 @@ map.options.maxBoundsViscosity = 1;
 map.setMaxBounds([[-85, -100000], [85, 100000]]);
 riempi();
 addEventListener('resize', riempi);
-map.on('zoomend', () => layer.eachLayer(m => m.setIcon(puntina())));
+map.on('zoomend', () => layer.eachLayer(m => m.setIcon && m.setIcon(puntina())));
 function chiudiPannello() { $('pannello').hidden = true; }
 
 const db = new Promise((ok, no) => {
@@ -212,6 +218,8 @@ function disegna() {
       $('pannello').hidden = false;
       $('pannello').scrollTop = 0;
     }).addTo(layer);
+    if (p.tappe) L.polyline(p.tappe, { color: '#ea4335', weight: 4, dashArray: '8 8' })
+      .on('click', e => { L.DomEvent.stop(e); apriPannello[i](); }).addTo(layer);
   });
 }
 
@@ -225,8 +233,25 @@ function apri(i) {
 }
 map.on('click', e => {
   if (!$('pannello').hidden) return chiudiPannello();
-  punto = e.latlng.wrap(); apri(null);
+  punto = e.latlng.wrap();
+  if (percorso) { percorso.push([punto.lat, punto.lng]); return anteprima(); }
+  apri(null);
 });
+let percorso = null;
+const bozza = L.layerGroup().addTo(map);
+function anteprima() {
+  bozza.clearLayers();
+  $('barra').hidden = !percorso;
+  if (!percorso) return;
+  L.polyline(percorso, { color: '#ea4335', weight: 4 }).addTo(bozza);
+  percorso.forEach(t => L.circleMarker(t, { radius: 5, color: '#a52714', fillOpacity: 1, interactive: false }).addTo(bozza));
+  $('conta').textContent = percorso.length ? 'Tappe: ' + percorso.length : 'Tocca la partenza';
+  $('fine_perc').disabled = percorso.length < 2;
+}
+$('perc').onclick = () => { percorso = []; chiudiPannello(); anteprima(); };
+$('indietro').onclick = () => { percorso.pop(); anteprima(); };
+$('stop').onclick = () => { percorso = null; anteprima(); };
+$('fine_perc').onclick = () => { punto = L.latLng(percorso[0]); apri(null); };
 $('no').onclick = () => $('dlg').close();
 
 // salva la foto originale, senza ridimensionarla
@@ -251,9 +276,14 @@ $('f').onsubmit = async e => {
     const nuove = await Promise.all([...$('foto').files].map(leggi));
     if (nuove.length) p.foto = [].concat(p.foto || [], nuove);
   } catch (err) { alert('Foto non leggibile, prova con un JPG.'); return; }
+  const nuovoPercorso = modifica === null && percorso;
+  if (nuovoPercorso) p.tappe = percorso;
   const lista = [...posti];
   if (modifica === null) lista.push(p); else lista[modifica] = p;
-  if (await salva(lista)) $('dlg').close();
+  if (await salva(lista)) {
+    $('dlg').close();
+    if (nuovoPercorso) { percorso = null; anteprima(); }
+  }
 };
 
 $('exp').onclick = () => {
