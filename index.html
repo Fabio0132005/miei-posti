@@ -199,7 +199,7 @@ $('zoom').onkeydown = e => {
   if (e.key === 'ArrowRight') mostra(foto, n + 1);
 };
 
-// Paesi: confini e nomi italiani
+// Paesi: confini e nomi italiani (solo per conteggio ed elenco)
 let confini = null;
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const json = u => fetch(CDN + u).then(x => { if (!x.ok) throw 0; return x.json(); });
@@ -223,13 +223,8 @@ function paese(lat, lng) {
   return vicino;
 }
 const paesiDi = p => confini ? [...new Set((p.tappe || [[p.lat, p.lng]]).map(t => paese(t[0], t[1])).filter(Boolean))] : [];
-const colorati = L.layerGroup().addTo(map);
 function contaPaesi() {
-  const visti = new Set(posti.flatMap(paesiDi)), n = visti.size;
-  colorati.clearLayers();
-  (confini || []).filter(c => visti.has(c.nome)).forEach(c =>
-    L.geoJSON(c.geometry, { interactive: false, style: { color: '#e8710a', weight: 1, fillColor: '#ff9f1c', fillOpacity: .4 } })
-      .addTo(colorati).bringToBack());
+  const n = new Set(posti.flatMap(paesiDi)).size;
   $('paesi').textContent = confini ? n + (n === 1 ? ' Paese' : ' Paesi') : '';
 }
 Promise.all([json('world-atlas@2.0.2/countries-50m.json'), json('i18n-iso-countries@7.14.0/codes.json'), json('i18n-iso-countries@7.14.0/langs/it.json')])
