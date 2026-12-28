@@ -94,6 +94,20 @@ h1 .ico{color:#e8445a}
 header button{color:#12343b;background:#eef4f3;border-color:transparent;padding:6px 14px;font-size:14px}
 header #paesi{background:#1d8a8a1f;color:#0f5e6e;font-size:13px}
 header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
+.leaflet-tooltip.eti{background:#fff;color:#12343b;border:0;border-radius:12px;padding:6px 12px;box-shadow:0 4px 14px #0004;text-align:center;font:14px system-ui,sans-serif}
+.leaflet-tooltip.eti::before{border-top-color:#fff}
+.eti b{display:block;font:700 15px 'Fraunces',Georgia,serif}
+.eti small{opacity:.65}
+#pannello:not([hidden]){animation:scivola .35s ease-out}
+@keyframes scivola{from{transform:translateX(40px);opacity:0}}
+@media(prefers-reduced-motion:reduce){#pannello:not([hidden]){animation:none}}
+#legenda{position:absolute;z-index:900;left:14px;bottom:22px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:14px;background:#fffffff0;box-shadow:0 3px 12px #0003}
+#legenda[hidden]{display:none}
+#legenda button{display:flex;align-items:center;gap:8px;border:0;background:none;color:#12343b;font-size:13px;padding:3px 8px;border-radius:8px}
+#legenda button:hover{background:#1d8a8a22}
+#legenda button.spento{opacity:.35}
+#legenda i{width:11px;height:11px;border-radius:50%}
+@media(max-width:700px){#legenda{bottom:74px}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -109,7 +123,7 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
   <button id="imp">Importa</button>
   <input id="file" type="file" accept=".json" hidden>
 </header>
-<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
+<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="legenda" hidden></div><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
   <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
 <dialog id="zoom">
   <img id="grande" alt="">
@@ -159,7 +173,7 @@ function puntina(tipo) {
   const w = Math.max(30, Math.min(50, 30 + (map.getZoom() - map.getMinZoom()) * 4));
   const h = Math.round(w * 1.45);
   return L.divIcon({
-    className: 'puntina', iconSize: [w, h], iconAnchor: [w / 2, h - 2],
+    className: 'puntina', iconSize: [w, h], iconAnchor: [w / 2, h - 2], tooltipAnchor: [0, 4 - h],
     html: `<svg width="${w}" height="${h}" viewBox="0 0 40 58">
       <ellipse cx="20" cy="55" rx="9" ry="3" fill="#0004"/>
       <path d="M20 55C17 43 2 33 2 20a18 18 0 0 1 36 0c0 13-15 23-18 35z" fill="${t ? t.colore : '#ea4335'}" stroke="#0006" stroke-width="2"/>
@@ -289,9 +303,9 @@ Promise.all([json('world-atlas@2.0.2/countries-50m.json'), json('i18n-iso-countr
 let anno = '', persona = '', genere = '';
 const nomi = p => (p.chi || '').split(',').map(c => c.trim()).filter(Boolean);
 function vai(i) {
-  if (fino !== null) { fermaTempo(); fino = null; disegna(); }
+  if (fino !== null || soloTipo) { fermaTempo(); fino = null; soloTipo = ''; disegna(); }
   const p = posti[i];
-  if (p.tappe) map.fitBounds(p.tappe, { padding: [60, 60] }); else map.setView([p.lat, p.lng], 7);
+  if (p.tappe) map.flyToBounds(p.tappe, { padding: [60, 60], duration: 1.4 }); else map.flyTo([p.lat, p.lng], 7, { duration: 1.4 });
   apriPannello[i]();
 }
 function numeri() {
@@ -370,7 +384,7 @@ $('cerca').onsubmit = async e => {
   };
   box.append(el('b', trovato.display_name), usa);
   chiudiPannello();
-  map.setView(qui, 9);
+  map.flyTo(qui, 9, { duration: 1.4 });
   L.popup().setLatLng(qui).setContent(box).openOn(map);
 };
 
@@ -406,8 +420,8 @@ function curva(t) {
   const out = [];
   for (let i = 0; i < t.length - 1; i++) {
     const a = t[Math.max(i - 1, 0)], b = t[i], c = t[i + 1], d = t[Math.min(i + 2, t.length - 1)];
-    for (let k = 0; k < 20; k++) {
-      const u = k / 20;
+    for (let k = 0; k < 60; k++) {
+      const u = k / 60;
       const p = [0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u));
       if (t.length === 2) { // due sole tappe: un arco leggero
         const arco = 0.48 * u * (1 - u);
@@ -420,10 +434,26 @@ function curva(t) {
   return out;
 }
 
+let soloTipo = '';
+function aggiornaLegenda() {
+  const presenti = Object.keys(TIPI).filter(k => posti.some(p => tipoDi(p) === k));
+  if (!presenti.includes(soloTipo)) soloTipo = '';
+  $('legenda').hidden = !presenti.length;
+  $('legenda').replaceChildren(...presenti.map(k => {
+    const b = el('button', TIPI[k].nome, soloTipo && soloTipo !== k ? 'spento' : ''), punto = el('i', '');
+    punto.style.background = TIPI[k].colore;
+    b.prepend(punto);
+    b.setAttribute('aria-pressed', soloTipo === k);
+    b.onclick = () => { soloTipo = soloTipo === k ? '' : k; disegna(); };
+    return b;
+  }));
+}
+
 function disegna() {
   layer.clearLayers();
   chiudiPannello();
   aggiornaTempo();
+  aggiornaLegenda();
   $('n').textContent = posti.length;
   contaPaesi();
   posti.forEach((p, i) => {
@@ -461,18 +491,23 @@ function disegna() {
     x.onclick = () => { if (confirm('Eliminare ' + p.nome + '?')) salva(posti.filter((_, j) => j !== i)); };
     corpo.append(m, x);
     box.append(testata, corpo);
-    const visibile = fino === null || (p.data && +p.data.slice(0, 4) <= fino);
-    const segno = L.marker([p.lat, p.lng], { icon: puntina(tipoDi(p)), tipo: tipoDi(p), title: p.nome }).on('click', apriPannello[i] = () => {
+    const visibile = (fino === null || (p.data && +p.data.slice(0, 4) <= fino)) && (!soloTipo || tipoDi(p) === soloTipo);
+    const segno = L.marker([p.lat, p.lng], { icon: puntina(tipoDi(p)), tipo: tipoDi(p), alt: p.nome }).on('click', apriPannello[i] = () => {
       const chiudi = el('button', '✕', 'chiudi');
       chiudi.onclick = chiudiPannello;
       $('pannello').replaceChildren(chiudi, box);
       $('pannello').hidden = false;
       $('pannello').scrollTop = 0;
     });
+    const etichetta = el('div', '');
+    etichetta.append(el('b', p.nome), el('small', (p.data || '').slice(0, 4)));
+    segno.bindTooltip(etichetta, { direction: 'top', opacity: 1, className: 'eti' });
     if (visibile) segno.addTo(layer);
     if (visibile && p.tappe) {
       const apriViaggio = e => { L.DomEvent.stop(e); apriPannello[i](); };
-      L.polyline(curva(p.tappe), { color: '#ea4335', weight: 3 }).on('click', apriViaggio).addTo(layer);
+      const linea = curva(p.tappe);
+      L.polyline(linea, { color: '#fff', weight: 7, smoothFactor: 0, interactive: false }).addTo(layer);
+      L.polyline(linea, { color: '#ea4335', weight: 3.5, smoothFactor: 0 }).on('click', apriViaggio).addTo(layer);
       L.circleMarker(p.tappe.at(-1), { radius: 6, color: '#fff', weight: 2, fillColor: '#ea4335', fillOpacity: 1 }).on('click', apriViaggio).addTo(layer);
     }
   });
