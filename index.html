@@ -171,7 +171,7 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
 </dialog>
 <dialog id="storia">
   <div id="barre"></div>
-  <div class="comandi"><select id="st_anno" aria-label="Anno"></select><label>♪ Musica<input id="musica" type="file" accept="audio/*" hidden></label><button id="st_pausa">⏸</button><button id="st_chiudi">✕</button></div>
+  <div class="comandi"><select id="st_anno" aria-label="Anno"></select><label><span id="nome_brano">♪ Musica</span><input id="musica" type="file" accept="audio/*" hidden></label><button id="togli_musica" hidden>Togli musica</button><button id="st_pausa">⏸</button><button id="st_chiudi">✕</button></div>
   <div id="scena"></div>
 </dialog>
 <dialog id="zoom">
@@ -502,7 +502,7 @@ function pausa(si) {
   inPausa = si;
   $('storia').classList.toggle('ferma', si);
   $('st_pausa').textContent = si ? '▶' : '⏸';
-  if (brano) si ? brano.pause() : brano.play();
+  if (brano) si ? brano.pause() : brano.play().catch(() => {});
 }
 $('mioanno').onclick = () => {
   const lista = [...new Set(posti.map(p => (p.data || '').slice(0, 4)).filter(Boolean))].sort().reverse();
@@ -519,14 +519,34 @@ $('st_pausa').onclick = () => pausa(!inPausa);
 $('st_chiudi').onclick = () => $('storia').close();
 $('scena').onclick = e => { pausa(false); schermata(quale + (e.clientX < innerWidth / 3 ? -1 : 1)); };
 $('storia').onkeydown = e => { if (e.key === 'ArrowRight') schermata(quale + 1); if (e.key === 'ArrowLeft') schermata(quale - 1); };
-$('musica').onchange = () => {
+// la musica scelta resta salvata in questo browser
+async function memoriaBrano(azione, valore) {
+  const d = await db;
+  return new Promise((ok, no) => {
+    const t = d.transaction('s', azione === 'get' ? 'readonly' : 'readwrite'), st = t.objectStore('s');
+    const q = azione === 'put' ? st.put(valore, 'musica') : st[azione]('musica');
+    t.oncomplete = () => ok(q.result);
+    t.onerror = t.onabort = () => no(t.error);
+  });
+}
+function usaBrano(file) {
+  if (brano) { brano.pause(); URL.revokeObjectURL(brano.src); }
+  brano = file ? new Audio(URL.createObjectURL(file)) : null;
+  if (brano) brano.loop = true;
+  $('nome_brano').textContent = file ? '♪ Cambia musica' : '♪ Musica';
+  $('togli_musica').hidden = !file;
+}
+memoriaBrano('get').then(file => { if (file && !brano) usaBrano(file); }).catch(() => {});
+$('musica').onchange = async () => {
   const file = $('musica').files[0];
   if (!file) return;
-  if (brano) brano.pause();
-  brano = new Audio(URL.createObjectURL(file));
-  brano.loop = true;
-  if (!inPausa) brano.play();
+  usaBrano(file);
+  if (!inPausa) brano.play().catch(() => {});
+  $('musica').value = '';
+  try { await memoriaBrano('put', file); }
+  catch (e) { alert('La musica suona, ma non sono riuscito a salvarla su questo dispositivo.'); }
 };
+$('togli_musica').onclick = () => { usaBrano(null); memoriaBrano('delete').catch(() => {}); };
 $('storia').addEventListener('close', () => { pulisci(); $('barre').replaceChildren(); $('scena').replaceChildren(); if (brano) brano.pause(); });
 
 // passaporto: un timbro per ogni Paese, in ordine di prima visita
