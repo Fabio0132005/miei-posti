@@ -108,6 +108,20 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
 #legenda button.spento{opacity:.35}
 #legenda i{width:11px;height:11px;border-radius:50%}
 @media(max-width:700px){#legenda{bottom:74px}}
+#passaporto{width:min(720px,94vw);max-height:88vh;box-sizing:border-box;padding:0 20px 24px;border:10px solid #6e1f2b;border-radius:18px;background:#f6efdc;color:#3b2f20}
+#passaporto .cima{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:1;background:#f6efdc;border-bottom:2px dashed #3b2f2055;margin-bottom:18px}
+#passaporto h2{font:700 26px 'Fraunces',Georgia,serif}
+#chiudi_passa{color:#3b2f20;border-color:#3b2f20;background:none;border-radius:99px;padding:6px 14px}
+#timbri{display:flex;flex-wrap:wrap;justify-content:center;gap:22px}
+.timbro{width:160px;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px;background:none;border:4px double currentColor;text-transform:uppercase;letter-spacing:1px;transform:rotate(var(--giro));mix-blend-mode:multiply;animation:timbra .4s cubic-bezier(.2,.8,.3,1.3) both}
+.timbro.tondo{height:160px;border-radius:50%}
+.timbro.quadro{border-radius:10px}
+.timbro.ovale{border-radius:50%;width:180px;min-height:130px}
+.timbro b{font:700 16px 'Fraunces',Georgia,serif;text-align:center;line-height:1.15}
+.timbro span{font:600 13px ui-monospace,monospace}
+.timbro small{font-size:9px}
+@keyframes timbra{from{opacity:0;transform:scale(2.2) rotate(var(--giro))}to{opacity:.92;transform:scale(1) rotate(var(--giro))}}
+@media(prefers-reduced-motion:reduce){.timbro{animation:none}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -118,6 +132,7 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
   <b id="paesi"></b>
   <form id="cerca"><input id="q" type="search" placeholder="Cerca una città…" required></form>
   <button id="elenco"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg> Viaggi</button>
+  <button id="passa"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 13a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM9 17h6"/></svg> Passaporto</button>
   <button id="perc"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/></svg> Percorso</button>
   <button id="exp">Esporta</button>
   <button id="imp">Importa</button>
@@ -125,6 +140,10 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
 </header>
 <main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="legenda" hidden></div><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
   <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
+<dialog id="passaporto">
+  <div class="cima"><h2>Passaporto</h2><button id="chiudi_passa">Chiudi</button></div>
+  <div id="timbri"></div>
+</dialog>
 <dialog id="zoom">
   <img id="grande" alt="">
   <div id="info"></div>
@@ -365,6 +384,33 @@ function mostraElenco() {
   $('pannello').hidden = false;
 }
 $('elenco').onclick = mostraElenco;
+
+// passaporto: un timbro per ogni Paese, in ordine di prima visita
+$('passa').onclick = () => {
+  if (!confini) { alert('Sto ancora caricando i Paesi, riprova tra qualche secondo.'); return; }
+  const visti = new Map();
+  posti.map((p, i) => [p, i])
+    .sort(([a], [b]) => (a.data || '9999').localeCompare(b.data || '9999'))
+    .forEach(([p, i]) => paesiDi(p).forEach(nome => {
+      const v = visti.get(nome) || { prima: p.data, ultimo: i, volte: 0 };
+      v.volte++; v.ultimo = i; visti.set(nome, v);
+    }));
+  const inchiostri = ['#1f5f99', '#a5322c', '#2f6b3a', '#6b3a8c', '#9a5b13'];
+  $('timbri').replaceChildren(...[...visti].map(([nome, v], k) => {
+    const h = [...nome].reduce((n, c) => n + c.charCodeAt(0), 0);
+    const t = el('button', '', 'timbro ' + ['tondo', 'quadro', 'ovale'][k % 3]);
+    t.style.color = inchiostri[h % inchiostri.length];
+    t.style.setProperty('--giro', (h % 17 - 8) + 'deg');
+    t.style.animationDelay = k * 0.18 + 's';
+    t.append(el('small', '★ VISITATO ★'), el('b', nome), el('span', giorno(v.prima) || 'senza data'),
+      el('small', v.volte === 1 ? '1 viaggio' : v.volte + ' viaggi'));
+    t.onclick = () => { $('passaporto').close(); vai(v.ultimo); };
+    return t;
+  }));
+  if (!visti.size) $('timbri').append(el('p', 'Ancora nessun timbro.'));
+  $('passaporto').showModal();
+};
+$('chiudi_passa').onclick = () => $('passaporto').close();
 
 $('cerca').onsubmit = async e => {
   e.preventDefault();
