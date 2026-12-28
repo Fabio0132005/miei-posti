@@ -122,6 +122,30 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
 .timbro small{font-size:9px}
 @keyframes timbra{from{opacity:0;transform:scale(2.2) rotate(var(--giro))}to{opacity:.92;transform:scale(1) rotate(var(--giro))}}
 @media(prefers-reduced-motion:reduce){.timbro{animation:none}}
+#storia{width:100vw;height:100vh;height:100dvh;max-width:100vw;max-height:100vh;box-sizing:border-box;margin:0;padding:12px;border:0;border-radius:0;background:linear-gradient(160deg,#0f5e6e,#3a1c4a);color:#fff}
+#storia[open]{display:flex;flex-direction:column;gap:8px}
+#barre{display:flex;gap:4px}
+#barre i{flex:1;height:4px;border-radius:4px;background:#fff4;overflow:hidden}
+#barre u{display:block;height:100%;width:0;background:#fff}
+#barre i.fatta u{width:100%}
+@keyframes avanza{to{width:100%}}
+#storia.ferma #barre u{animation-play-state:paused!important}
+.comandi{display:flex;justify-content:flex-end;gap:8px}
+.comandi select,.comandi label,.comandi button{color:#fff;background:#0005;border:0;border-radius:99px;padding:6px 14px;cursor:pointer}
+#scena{flex:1;min-height:0;cursor:pointer}
+.foglio{position:relative;isolation:isolate;height:100%;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;animation:appare .6s}
+.foglio h1{font:700 clamp(36px,8vw,72px) 'Fraunces',Georgia,serif;margin:0}
+.foglio h2{font:700 clamp(26px,5vw,44px) 'Fraunces',Georgia,serif;margin:0}
+.foglio p{margin:0;font-size:18px}
+.foglio>img{max-width:90%;min-height:0;flex:0 1 55%;object-fit:contain;border-radius:16px}
+.foglio.sfondo>img{position:absolute;inset:0;z-index:-1;width:100%;height:100%;max-width:none;object-fit:cover;filter:brightness(.45);border-radius:16px}
+.numero b{display:block;font:700 clamp(56px,12vh,110px) 'Fraunces',Georgia,serif;line-height:1}
+.tela{width:min(900px,100%);flex:1;min-height:0;border-radius:16px}
+.bolli{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}
+.bolli span{padding:18px 22px;border:4px double #fff;border-radius:50%;text-transform:uppercase;font-weight:700;animation:bollo .4s both}
+@keyframes bollo{from{opacity:0;transform:scale(2)}}
+.muro{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:min(440px,90vw,55vh)}
+.muro img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -133,6 +157,7 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
   <form id="cerca"><input id="q" type="search" placeholder="Cerca una città…" required></form>
   <button id="elenco"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg> Viaggi</button>
   <button id="passa"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 13a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM9 17h6"/></svg> Passaporto</button>
+  <button id="mioanno">★ Il mio anno</button>
   <button id="perc"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/></svg> Percorso</button>
   <button id="exp">Esporta</button>
   <button id="imp">Importa</button>
@@ -143,6 +168,11 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
 <dialog id="passaporto">
   <div class="cima"><h2>Passaporto</h2><button id="chiudi_passa">Chiudi</button></div>
   <div id="timbri"></div>
+</dialog>
+<dialog id="storia">
+  <div id="barre"></div>
+  <div class="comandi"><select id="st_anno" aria-label="Anno"></select><label>♪ Musica<input id="musica" type="file" accept="audio/*" hidden></label><button id="st_pausa">⏸</button><button id="st_chiudi">✕</button></div>
+  <div id="scena"></div>
 </dialog>
 <dialog id="zoom">
   <img id="grande" alt="">
@@ -384,6 +414,120 @@ function mostraElenco() {
   $('pannello').hidden = false;
 }
 $('elenco').onclick = mostraElenco;
+
+// il mio anno: una storia a schermate
+let schermate = [], quale = 0, mappetta = null, volo = null, inPausa = false, brano = null;
+const durata = p => p.data ? Math.max(1, Math.round((Date.parse(p.fine || p.data) - Date.parse(p.data)) / 864e5) + 1) : 0;
+const copertinaDi = p => [].concat(p.foto || [])[0];
+function immagine(src) { const i = new Image(); i.src = src; i.alt = ''; return i; }
+function conta(n, testo) {
+  const box = el('div', '', 'numero'), b = el('b', '0'), inizio = performance.now();
+  const passo = t => { const u = Math.min(1, Math.max(0, (t - inizio) / 1400)); b.textContent = Math.round(n * u); if (u < 1) requestAnimationFrame(passo); };
+  requestAnimationFrame(passo);
+  box.append(b, el('span', testo));
+  return box;
+}
+function prepara(anno) {
+  const viaggi = posti.filter(p => (p.data || '').startsWith(anno)).sort((a, b) => a.data.localeCompare(b.data));
+  const paesi = [...new Set(viaggi.flatMap(paesiDi))];
+  const prima = new Set(posti.filter(p => p.data && p.data < anno).flatMap(paesiDi));
+  const nuovi = paesi.filter(n => !prima.has(n));
+  const giorni = new Set();
+  viaggi.forEach(p => { for (let k = 0; k < Math.min(durata(p), 366); k++) giorni.add(Date.parse(p.data) + k * 864e5); });
+  const compagni = {};
+  viaggi.forEach(p => new Set(nomi(p)).forEach(c => compagni[c] = (compagni[c] || 0) + 1));
+  const classifica = Object.entries(compagni).sort((a, b) => b[1] - a[1]);
+  const migliore = [...viaggi].sort((a, b) => (+b.voto || 0) - (+a.voto || 0))[0];
+  const lungo = [...viaggi].sort((a, b) => durata(b) - durata(a))[0];
+  const scheda = (titolo, p, sotto) => box => {
+    if (copertinaDi(p)) box.append(immagine(copertinaDi(p)));
+    box.append(el('small', titolo), el('h2', p.nome), el('p', sotto));
+  };
+  const lista = [box => {
+    if (copertinaDi(migliore)) { box.classList.add('sfondo'); box.append(immagine(copertinaDi(migliore))); }
+    box.append(el('h1', 'Il tuo ' + anno + ' in viaggio'), el('p', 'Tocca a destra per andare avanti'));
+  }, box => box.append(conta(viaggi.length, viaggi.length === 1 ? 'viaggio' : 'viaggi'), conta(paesi.length, paesi.length === 1 ? 'Paese' : 'Paesi'), conta(giorni.size, 'giorni in viaggio')),
+  box => {
+    const tela = el('div', '', 'tela'), nome = el('h2', 'Dove sei stato');
+    box.append(nome, tela);
+    mappetta = L.map(tela, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false }).setView([30, 10], 2);
+    esri('World_Street_Map', 19).addTo(mappetta);
+    let k = 0;
+    const vola = () => {
+      if (inPausa || k >= viaggi.length) return;
+      const p = viaggi[k++];
+      nome.textContent = p.nome;
+      L.marker([p.lat, p.lng], { icon: puntina(tipoDi(p)), interactive: false }).addTo(mappetta);
+      mappetta.flyTo([p.lat, p.lng], 4, { duration: 1.5 });
+    };
+    volo = setInterval(vola, 2200);
+    return viaggi.length * 2.2 + 3;
+  }];
+  if (classifica.length) lista.push(box => {
+    box.append(el('small', 'Il tuo compagno di viaggio'), el('h1', classifica[0][0]), el('p', classifica[0][1] + (classifica[0][1] === 1 ? ' viaggio insieme' : ' viaggi insieme')));
+    if (classifica.length > 1) box.append(el('p', 'E poi: ' + classifica.slice(1).map(c => c[0]).join(', ')));
+  });
+  if (durata(lungo) > 1) lista.push(scheda('Il viaggio più lungo', lungo, durata(lungo) + ' giorni'));
+  if (+migliore.voto) lista.push(scheda('Tra i tuoi preferiti', migliore, '★'.repeat(+migliore.voto)));
+  if (nuovi.length) lista.push(box => {
+    const t = el('div', '', 'bolli');
+    nuovi.forEach((n, k) => { const b = el('span', n); b.style.animationDelay = k * .25 + 's'; t.append(b); });
+    box.append(el('h2', 'Timbri nuovi'), t);
+  });
+  lista.push(box => {
+    const muro = el('div', '', 'muro');
+    viaggi.flatMap(p => [].concat(p.foto || []).slice(0, 3)).slice(0, 9).forEach(src => muro.append(immagine(src)));
+    box.append(el('h2', 'Il mio ' + anno), muro, el('p', viaggi.length + ' viaggi · ' + paesi.length + ' Paesi · ' + giorni.size + ' giorni'));
+  });
+  return lista;
+}
+function pulisci() {
+  clearInterval(volo);
+  if (mappetta) { mappetta.remove(); mappetta = null; }
+}
+function schermata(k) {
+  pulisci();
+  quale = Math.max(0, Math.min(k, schermate.length - 1));
+  const box = el('div', '', 'foglio');
+  $('scena').replaceChildren(box);
+  const secondi = schermate[quale](box) || 6;
+  $('barre').replaceChildren(...schermate.map((_, j) => {
+    const b = el('i', '', j < quale ? 'fatta' : ''), dentroBarra = el('u', '');
+    if (j === quale) { dentroBarra.style.animation = `avanza ${secondi}s linear forwards`; dentroBarra.onanimationend = () => { if (quale < schermate.length - 1) schermata(quale + 1); }; }
+    b.append(dentroBarra);
+    return b;
+  }));
+}
+function pausa(si) {
+  inPausa = si;
+  $('storia').classList.toggle('ferma', si);
+  $('st_pausa').textContent = si ? '▶' : '⏸';
+  if (brano) si ? brano.pause() : brano.play();
+}
+$('mioanno').onclick = () => {
+  const lista = [...new Set(posti.map(p => (p.data || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  if (!lista.length) { alert('Aggiungi le date ai tuoi viaggi per creare il riepilogo.'); return; }
+  if (!confini) { alert('Sto ancora caricando i Paesi, riprova tra qualche secondo.'); return; }
+  $('st_anno').replaceChildren(...lista.map(a => new Option(a, a)));
+  $('storia').showModal();
+  pausa(false);
+  schermate = prepara(lista[0]);
+  schermata(0);
+};
+$('st_anno').onchange = () => { pausa(false); schermate = prepara($('st_anno').value); schermata(0); };
+$('st_pausa').onclick = () => pausa(!inPausa);
+$('st_chiudi').onclick = () => $('storia').close();
+$('scena').onclick = e => { pausa(false); schermata(quale + (e.clientX < innerWidth / 3 ? -1 : 1)); };
+$('storia').onkeydown = e => { if (e.key === 'ArrowRight') schermata(quale + 1); if (e.key === 'ArrowLeft') schermata(quale - 1); };
+$('musica').onchange = () => {
+  const file = $('musica').files[0];
+  if (!file) return;
+  if (brano) brano.pause();
+  brano = new Audio(URL.createObjectURL(file));
+  brano.loop = true;
+  if (!inPausa) brano.play();
+};
+$('storia').addEventListener('close', () => { pulisci(); $('barre').replaceChildren(); $('scena').replaceChildren(); if (brano) brano.pause(); });
 
 // passaporto: un timbro per ogni Paese, in ordine di prima visita
 $('passa').onclick = () => {
