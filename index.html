@@ -80,11 +80,12 @@ header #elenco{margin-left:0}
 .scheda .via{display:block;width:100%;margin:14px 0 0;background:#e8445a;border-color:#e8445a;color:#fff;font-weight:600}
 #zoom img{animation:appare .6s}
 @keyframes appare{from{opacity:.2}}
-#tempo{position:absolute;z-index:900;left:14px;bottom:24px;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:99px;background:var(--bg);box-shadow:0 6px 18px #0006}
+#tempo{position:absolute;z-index:900;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;width:max-content;max-width:92%;overflow-x:auto;padding:4px;border-radius:99px;background:#fffffff0;color:#12343b;box-shadow:0 3px 12px #0003}
 #tempo[hidden]{display:none}
-#tempo input{width:min(220px,40vw);padding:0;border:0;accent-color:#e8445a}
-#tempo button{border-radius:99px;width:36px;height:36px;padding:0}
-#tempo b{min-width:88px;font-size:14px}
+#etichette{display:flex;gap:2px}
+#tempo button{color:#12343b;background:none;border:0;border-radius:99px;padding:5px 11px;font-size:13px}
+#tempo button:hover{background:#1d8a8a22}
+#tempo button.scelto{background:#1d8a8a;color:#fff;font-weight:600}
 .dati button.nome{padding:6px 12px;border-radius:99px;background:#1d8a8a33;border:1px solid #1d8a8a;font-size:14px}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
@@ -101,7 +102,7 @@ header #elenco{margin-left:0}
   <button id="imp">Importa</button>
   <input id="file" type="file" accept=".json" hidden>
 </header>
-<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><input id="cursore" type="range" step="1" aria-label="Anno"><b id="quale"></b></div><div id="barra" hidden><span id="conta"></span>
+<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
   <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
 <dialog id="zoom">
   <img id="grande" alt="">
@@ -358,23 +359,27 @@ $('cerca').onsubmit = async e => {
 
 let fino = null, giro = null;
 function anni() { return posti.map(p => +(p.data || '').slice(0, 4)).filter(Boolean); }
+let elencoAnni = [];
 function aggiornaTempo() {
-  const a = anni(), min = Math.min(...a), max = Math.max(...a);
-  $('tempo').hidden = !(max > min);
-  if (!(max > min) || fino >= max) fino = null;
-  $('cursore').min = min; $('cursore').max = max;
-  $('cursore').value = fino ?? max;
-  $('quale').textContent = fino === null ? 'Tutti' : 'Fino al ' + fino;
+  elencoAnni = [...new Set(anni())].sort();
+  $('tempo').hidden = elencoAnni.length < 2;
+  if (elencoAnni.length < 2 || fino >= elencoAnni.at(-1)) fino = null;
+  $('etichette').replaceChildren(...[...elencoAnni, null].map(a => {
+    const scelto = a === null ? fino === null : a === fino;
+    const b = el('button', a === null ? 'Tutti' : a, scelto ? 'scelto' : '');
+    b.onclick = () => { fermaTempo(); vaiAnno(a); };
+    return b;
+  }));
 }
 function fermaTempo() { clearInterval(giro); giro = null; $('scorri').textContent = '▶'; }
-function vaiAnno(v) { fino = v >= +$('cursore').max ? null : v; disegna(); }
-$('cursore').oninput = () => { fermaTempo(); vaiAnno(+$('cursore').value); };
+function vaiAnno(v) { fino = v !== null && v < elencoAnni.at(-1) ? v : null; disegna(); }
 $('scorri').onclick = () => {
   if (giro) return fermaTempo();
-  vaiAnno(+$('cursore').min);
+  vaiAnno(elencoAnni[0]);
   $('scorri').textContent = '⏸';
+  let k = 0;
   giro = setInterval(() => {
-    vaiAnno(fino + 1);
+    vaiAnno(elencoAnni[++k]);
     if (fino === null) fermaTempo();
   }, 1500);
 };
