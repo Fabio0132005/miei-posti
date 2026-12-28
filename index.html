@@ -226,7 +226,7 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
     <input id="nome" placeholder="Nome del posto" required>
     <label>Dal <input id="data" type="date"></label>
     <label>Al <input id="fine" type="date"></label>
-    <select id="tipo"><option value="">Tipo di viaggio…</option><option value="mare">Mare</option><option value="citta">Città</option><option value="montagna">Montagna</option><option value="strada">On the road</option></select>
+    <select id="tipo"><option value="">Tipo di viaggio…</option><option value="mare">Mare</option><option value="lago">Lago</option><option value="citta">Città</option><option value="montagna">Montagna</option><option value="strada">On the road</option></select>
     <input id="chi" placeholder="Chi c'era con te">
     <select id="voto"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
     <textarea id="note" rows="3" placeholder="Un ricordo"></textarea>
@@ -249,6 +249,7 @@ L.control.layers({ 'A colori': colori, Satellite: esri('World_Imagery', 18) }).a
 // segnaposto classico: piccolo da lontano, più grande avvicinandosi
 const TIPI = {
   mare: { nome: 'Mare', icona: 'M3 9c3-3 6 3 9 0s6-3 9 0M3 16c3-3 6 3 9 0s6-3 9 0', colore: '#1e88e5' },
+  lago: { nome: 'Lago', icona: 'M3 16c3-2 6 2 9 0s6-2 9 0M3 20c3-2 6 2 9 0s6-2 9 0M7 12V6m0 4L4 7m3 4 3-4M15 12V3m0 6 3-4', colore: '#00897b' },
   citta: { nome: 'Città', icona: 'M4 21V8h7v13M11 21V3h9v18M7 12h1M7 16h1M15 7h1M15 11h1M15 15h1M2 21h20', colore: '#8e44ad' },
   montagna: { nome: 'Montagna', icona: 'M2 20 9 6l4 8 3-5 6 11z', colore: '#2e7d32' },
   strada: { nome: 'On the road', icona: 'M5 16H3v-4l3-1 3-4h6l4 4 2 1v4h-2M9 16h6M7 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', colore: '#ea4335' }
