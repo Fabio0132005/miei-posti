@@ -146,7 +146,7 @@ const TIPI = {
   mare: { nome: 'Mare', icona: 'M3 9c3-3 6 3 9 0s6-3 9 0M3 16c3-3 6 3 9 0s6-3 9 0', colore: '#1e88e5' },
   citta: { nome: 'Città', icona: 'M4 21V8h7v13M11 21V3h9v18M7 12h1M7 16h1M15 7h1M15 11h1M15 15h1M2 21h20', colore: '#8e44ad' },
   montagna: { nome: 'Montagna', icona: 'M2 20 9 6l4 8 3-5 6 11z', colore: '#2e7d32' },
-  strada: { nome: 'On the road', icona: 'M5 17H3v-5l2-5h14l2 5v5h-2M3 12h18M7 17h10M7 17v2M17 17v2', colore: '#ea4335' }
+  strada: { nome: 'On the road', icona: 'M5 16H3v-4l3-1 3-4h6l4 4 2 1v4h-2M9 16h6M7 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', colore: '#ea4335' }
 };
 const tipoDi = p => p.tipo || (p.tappe ? 'strada' : '');
 function disegno(t, n = 16) {
@@ -401,6 +401,25 @@ $('scorri').onclick = () => {
   }, 1500);
 };
 
+// linea morbida che passa per tutte le tappe
+function curva(t) {
+  const out = [];
+  for (let i = 0; i < t.length - 1; i++) {
+    const a = t[Math.max(i - 1, 0)], b = t[i], c = t[i + 1], d = t[Math.min(i + 2, t.length - 1)];
+    for (let k = 0; k < 20; k++) {
+      const u = k / 20;
+      const p = [0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u));
+      if (t.length === 2) { // due sole tappe: un arco leggero
+        const arco = 0.48 * u * (1 - u);
+        p[0] += (c[1] - b[1]) * arco * (c[1] < b[1] ? -1 : 1);
+      }
+      out.push(p);
+    }
+  }
+  out.push(t[t.length - 1]);
+  return out;
+}
+
 function disegna() {
   layer.clearLayers();
   chiudiPannello();
@@ -451,8 +470,11 @@ function disegna() {
       $('pannello').scrollTop = 0;
     });
     if (visibile) segno.addTo(layer);
-    if (visibile && p.tappe) L.polyline(p.tappe, { color: '#ea4335', weight: 4, dashArray: '8 8' })
-      .on('click', e => { L.DomEvent.stop(e); apriPannello[i](); }).addTo(layer);
+    if (visibile && p.tappe) {
+      const apriViaggio = e => { L.DomEvent.stop(e); apriPannello[i](); };
+      L.polyline(curva(p.tappe), { color: '#ea4335', weight: 3 }).on('click', apriViaggio).addTo(layer);
+      L.circleMarker(p.tappe.at(-1), { radius: 6, color: '#fff', weight: 2, fillColor: '#ea4335', fillOpacity: 1 }).on('click', apriViaggio).addTo(layer);
+    }
   });
 }
 
