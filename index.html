@@ -209,7 +209,7 @@ body.cine header,body.cine #legenda,body.cine #tempo,body.cine #ricordo,body.cin
 </header>
 <main id="area"><div id="map"></div><div id="cine" hidden>
   <div id="titolo_volo"></div><div id="foto_volo"></div>
-  <div class="comandi"><button id="volo_pausa">⏸ Pausa</button><button id="volo_salta">⏭ Salta</button><button id="volo_esci">✕ Esci</button></div>
+  <div class="comandi"><label><span id="brano_volo">♪ Musica</span><input id="musica_volo" type="file" accept="audio/*" hidden></label><button id="volo_pausa">⏸ Pausa</button><button id="volo_salta">⏭ Salta</button><button id="volo_esci">✕ Esci</button></div>
 </div><aside id="pannello" hidden></aside><div id="legenda" hidden></div><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
   <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
 <dialog id="passaporto">
@@ -506,11 +506,13 @@ async function volaTutti() {
     requestAnimationFrame(passo);
   });
   chiudiPannello();
+  if (brano) { brano.currentTime = 0; brano.play().catch(() => {}); }
   voloFermo = false; $('volo_pausa').textContent = '⏸ Pausa';
   document.body.classList.add('cine'); $('cine').hidden = false;
   map.removeLayer(layer); satellite.addTo(map); scena.addTo(map); riempi();
   $('volo_esci').onclick = () => {
     giroVolo++;
+    if (brano) brano.pause();
     satellite.remove(); scena.remove(); layer.addTo(map);
     document.body.classList.remove('cine'); $('cine').hidden = true;
     riempi(); map.setView([25, 10], map.getMinZoom());
@@ -547,7 +549,20 @@ async function volaTutti() {
   $('titolo_volo').replaceChildren(el('h2', 'Fine del volo'), el('p', viaggi.length + ' viaggi'));
   map.flyTo([25, 10], map.getMinZoom(), { duration: 2.5 });
 }
-$('volo_pausa').onclick = () => { voloFermo = !voloFermo; $('volo_pausa').textContent = voloFermo ? '▶ Riprendi' : '⏸ Pausa'; };
+$('volo_pausa').onclick = () => {
+  voloFermo = !voloFermo;
+  $('volo_pausa').textContent = voloFermo ? '▶ Riprendi' : '⏸ Pausa';
+  if (brano) voloFermo ? brano.pause() : brano.play().catch(() => {});
+};
+$('musica_volo').onchange = async () => {
+  const file = $('musica_volo').files[0];
+  if (!file) return;
+  usaBrano(file);
+  if (!voloFermo) brano.play().catch(() => {});
+  $('musica_volo').value = '';
+  try { await memoriaBrano('put', file); }
+  catch (e) { alert('La musica suona, ma non sono riuscito a salvarla su questo dispositivo.'); }
+};
 $('volo_salta').onclick = () => { salta = true; };
 
 function mostraElenco() {
@@ -833,6 +848,7 @@ function usaBrano(file) {
   brano = file ? new Audio(URL.createObjectURL(file)) : null;
   if (brano) brano.loop = true;
   $('nome_brano').textContent = file ? '♪ Cambia musica' : '♪ Musica';
+  $('brano_volo').textContent = $('nome_brano').textContent;
   $('togli_musica').hidden = !file;
 }
 memoriaBrano('get').then(file => { if (file && !brano) usaBrano(file); }).catch(() => {});
