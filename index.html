@@ -146,9 +146,24 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
 @keyframes bollo{from{opacity:0;transform:scale(2)}}
 .muro{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:min(440px,90vw,55vh)}
 .muro img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+#globo{width:100vw;height:100vh;height:100dvh;max-width:100vw;max-height:100vh;box-sizing:border-box;margin:0;padding:12px;border:0;border-radius:0;background:radial-gradient(circle,#152a4a,#05070f 75%);color:#fff}
+#globo[open]{display:flex;flex-direction:column;gap:8px}
+#tela_globo{flex:1;min-height:0;width:100%;touch-action:none;cursor:grab}
+#fronte{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding-bottom:18px;margin-bottom:20px;border-bottom:2px dashed #3b2f2055}
+#fronte .titolare{background:none;border:0;color:inherit;font:700 28px 'Fraunces',Georgia,serif}
+#fronte h3,#fronte p{margin:0}
+#fronte progress{width:min(320px,80%);accent-color:#6e1f2b}
+#ricordo{position:fixed;z-index:950;right:14px;top:80px;width:220px;border-radius:16px;overflow:hidden;background:#fff;color:#12343b;box-shadow:0 10px 30px #0006;animation:scivola .5s ease-out}
+#ricordo[hidden]{display:none}
+#ricordo .apri{display:flex;flex-direction:column;gap:3px;width:100%;padding:0 0 10px;border:0;background:none;color:inherit;text-align:center}
+#ricordo img{width:100%;height:130px;object-fit:cover}
+#ricordo small{padding-top:8px}
+#ricordo .no{position:absolute;top:6px;right:6px;border:0;border-radius:50%;width:28px;height:28px;padding:0;background:#0009;color:#fff}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js"></script>
 </head>
 <body>
 <header>
@@ -158,6 +173,7 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
   <button id="elenco"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg> Viaggi</button>
   <button id="passa"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 13a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM9 17h6"/></svg> Passaporto</button>
   <button id="mioanno">★ Il mio anno</button>
+  <button id="apri_globo">◉ Globo</button>
   <button id="perc"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/></svg> Percorso</button>
   <button id="exp">Esporta</button>
   <button id="imp">Importa</button>
@@ -167,6 +183,7 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
   <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
 <dialog id="passaporto">
   <div class="cima"><h2>Passaporto</h2><button id="chiudi_passa">Chiudi</button></div>
+  <div id="fronte"></div>
   <div id="timbri"></div>
 </dialog>
 <dialog id="storia">
@@ -174,6 +191,11 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
   <div class="comandi"><select id="st_anno" aria-label="Anno"></select><label><span id="nome_brano">♪ Musica</span><input id="musica" type="file" accept="audio/*" hidden></label><button id="togli_musica" hidden>Togli musica</button><button id="st_pausa">⏸</button><button id="st_chiudi">✕</button></div>
   <div id="scena"></div>
 </dialog>
+<dialog id="globo">
+  <div class="comandi"><button id="casa">Imposta casa</button><button id="chiudi_globo">✕</button></div>
+  <canvas id="tela_globo"></canvas>
+</dialog>
+<div id="ricordo" hidden></div>
 <dialog id="zoom">
   <img id="grande" alt="">
   <div id="info"></div>
@@ -415,6 +437,133 @@ function mostraElenco() {
 }
 $('elenco').onclick = mostraElenco;
 
+const leggi_ = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const scrivi_ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+async function impostaCasa() {
+  const citta = prompt('In quale città abiti?');
+  if (!citta) return;
+  try {
+    const risposta = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(citta));
+    const [t] = await risposta.json();
+    if (!t) { alert('Città non trovata.'); return; }
+    scrivi_('viaggiCasa', { nome: citta, lat: +t.lat, lng: +t.lon });
+  } catch (e) { alert('Ricerca non disponibile, riprova tra poco.'); }
+}
+
+// frontespizio del passaporto
+function frontespizio(paesi) {
+  const casa = leggi_('viaggiCasa'), nome = leggi_('viaggiNome');
+  let km = 0;
+  posti.forEach(p => {
+    const t = p.tappe || [[p.lat, p.lng]];
+    t.forEach((q, k) => { if (k) km += map.distance(t[k - 1], q) / 1000; });
+    if (casa) km += (map.distance([casa.lat, casa.lng], t[0]) + map.distance(t.at(-1), [casa.lat, casa.lng])) / 1000;
+  });
+  const livelli = [[0, 'Curioso'], [5, 'Viaggiatore'], [10, 'Esploratore'], [20, 'Giramondo'], [40, 'Cittadino del mondo'], [80, 'Leggenda']];
+  const i = livelli.findLastIndex(l => paesi >= l[0]), prossimo = livelli[i + 1];
+  const chi = el('button', nome || 'Scrivi il tuo nome', 'titolare');
+  chi.onclick = () => { const n = prompt('Il tuo nome', nome || ''); if (n !== null) { scrivi_('viaggiNome', n.trim()); frontespizio(paesi); } };
+  const barra = document.createElement('progress');
+  barra.max = prossimo ? prossimo[0] - livelli[i][0] : 1;
+  barra.value = prossimo ? paesi - livelli[i][0] : 1;
+  const dati = el('p', posti.length + ' viaggi · ' + paesi + ' Paesi · circa ' + Math.round(km).toLocaleString('it-IT') + ' km in linea d’aria' + (casa ? '' : ' (solo percorsi: imposta casa dal Globo)'));
+  $('fronte').replaceChildren(el('small', 'TITOLARE'), chi, el('h3', 'Livello: ' + livelli[i][1]), barra,
+    el('small', prossimo ? 'Ancora ' + (prossimo[0] - paesi) + ' Paesi per diventare ' + prossimo[1] : 'Livello massimo'), dati);
+}
+
+// globo che gira
+let giraGlobo = null, rot = [-10, -35], punti = [], trascina = null;
+const telaG = $('tela_globo');
+function disegnaGlobo() {
+  const w = telaG.clientWidth, h = telaG.clientHeight, d = devicePixelRatio || 1;
+  if (telaG.width !== Math.round(w * d)) { telaG.width = Math.round(w * d); telaG.height = Math.round(h * d); }
+  const c = telaG.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0);
+  c.clearRect(0, 0, w, h);
+  const pro = d3.geoOrthographic().rotate(rot).translate([w / 2, h / 2]).scale(Math.min(w, h) * 0.46).clipAngle(90);
+  const via = d3.geoPath(pro, c);
+  const traccia = (g, riempi, bordo, spesso = 1, alone = 0) => {
+    c.beginPath(); via(g);
+    c.shadowBlur = alone; c.shadowColor = bordo || riempi;
+    if (riempi) { c.fillStyle = riempi; c.fill(); }
+    if (bordo) { c.strokeStyle = bordo; c.lineWidth = spesso; c.stroke(); }
+    c.shadowBlur = 0;
+  };
+  traccia({ type: 'Sphere' }, '#12456b', '#7fd3ff', 2, 30);
+  (confini || []).forEach(p => traccia(p.geometry, '#3f8f6b', '#bfe8cf55', 0.6));
+  const casa = leggi_('viaggiCasa'), centro = [-rot[0], -rot[1]];
+  punti = [];
+  posti.forEach((p, i) => {
+    const tappe = (p.tappe || [[p.lat, p.lng]]).map(t => [t[1], t[0]]);
+    if (casa) traccia({ type: 'LineString', coordinates: [[casa.lng, casa.lat], tappe[0]] }, null, '#ffd166', 1.6, 10);
+    if (p.tappe) traccia({ type: 'LineString', coordinates: tappe }, null, '#ff6b6b', 3, 10);
+    if (d3.geoDistance(tappe[0], centro) > Math.PI / 2) return;
+    const [x, y] = pro(tappe[0]);
+    punti.push({ x, y, i });
+    c.beginPath(); c.arc(x, y, 5, 0, 7); c.fillStyle = (TIPI[tipoDi(p)] || TIPI.strada).colore; c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+    c.fillStyle = '#fff'; c.font = '13px system-ui'; c.fillText(p.nome, x + 9, y + 4);
+  });
+  if (casa && d3.geoDistance([casa.lng, casa.lat], centro) < Math.PI / 2) {
+    const [x, y] = pro([casa.lng, casa.lat]);
+    c.fillStyle = '#ffd166'; c.font = '22px system-ui'; c.fillText('⌂', x - 9, y + 6);
+  }
+  if (!trascina) rot[0] += 0.15;
+  giraGlobo = requestAnimationFrame(disegnaGlobo);
+}
+$('apri_globo').onclick = () => {
+  if (!window.d3) { alert('Globo non disponibile: controlla la connessione e ricarica.'); return; }
+  const casa = leggi_('viaggiCasa');
+  if (casa) rot = [-casa.lng, -casa.lat];
+  $('casa').textContent = casa ? 'Cambia casa' : 'Imposta casa';
+  chiudiPannello(); $('globo').showModal(); disegnaGlobo();
+};
+$('casa').onclick = async () => { await impostaCasa(); if (leggi_('viaggiCasa')) $('casa').textContent = 'Cambia casa'; };
+$('chiudi_globo').onclick = () => $('globo').close();
+$('globo').addEventListener('close', () => cancelAnimationFrame(giraGlobo));
+telaG.onpointerdown = e => { trascina = { x: e.clientX, y: e.clientY, mosso: 0 }; telaG.setPointerCapture(e.pointerId); };
+telaG.onpointermove = e => {
+  if (!trascina) return;
+  const dx = e.clientX - trascina.x, dy = e.clientY - trascina.y;
+  rot = [rot[0] + dx * 0.3, Math.max(-80, Math.min(80, rot[1] - dy * 0.3))];
+  trascina = { x: e.clientX, y: e.clientY, mosso: trascina.mosso + Math.abs(dx) + Math.abs(dy) };
+};
+telaG.onpointercancel = () => trascina = null;
+telaG.onpointerup = e => {
+  const tocco = trascina && trascina.mosso < 6;
+  trascina = null;
+  if (!tocco) return;
+  const b = telaG.getBoundingClientRect();
+  const p = punti.find(p => Math.hypot(p.x - (e.clientX - b.left), p.y - (e.clientY - b.top)) < 14);
+  if (p) { $('globo').close(); vai(p.i); }
+};
+
+// accadde in questi giorni (entro 10 giorni, anni passati)
+let ricordato = false;
+function accadde() {
+  if (ricordato || !posti.length) return;
+  ricordato = true;
+  const oggi = new Date();
+  let meglio = null;
+  posti.forEach((p, i) => {
+    if (!p.data) return;
+    const [a, m, g] = p.data.split('-').map(Number);
+    [-1, 0, 1].forEach(k => {
+      const anni = oggi.getFullYear() + k - a, scarto = Math.abs(new Date(a + anni, m - 1, g) - oggi) / 864e5;
+      if (anni >= 1 && scarto <= 10 && (!meglio || scarto < meglio.scarto)) meglio = { p, i, anni, scarto };
+    });
+  });
+  if (!meglio) return;
+  const { p, i, anni } = meglio, apriRicordo = el('button', '', 'apri'), no = el('button', '✕', 'no');
+  const src = [].concat(p.foto || [])[0];
+  if (src) { const img = new Image(); img.src = src; img.alt = ''; apriRicordo.append(img); }
+  apriRicordo.append(el('small', anni === 1 ? 'Un anno fa, in questi giorni' : anni + ' anni fa, in questi giorni'), el('b', p.nome));
+  apriRicordo.onclick = () => { $('ricordo').hidden = true; vai(i); };
+  no.onclick = () => $('ricordo').hidden = true;
+  $('ricordo').replaceChildren(apriRicordo, no);
+  $('ricordo').hidden = false;
+}
+
 // il mio anno: una storia a schermate
 let schermate = [], quale = 0, mappetta = null, volo = null, inPausa = false, brano = null;
 const durata = p => p.data ? Math.max(1, Math.round((Date.parse(p.fine || p.data) - Date.parse(p.data)) / 864e5) + 1) : 0;
@@ -571,6 +720,7 @@ $('passa').onclick = () => {
     t.onclick = () => { $('passaporto').close(); vai(v.ultimo); };
     return t;
   }));
+  frontespizio(visti.size);
   if (!visti.size) $('timbri').append(el('p', 'Ancora nessun timbro.'));
   $('passaporto').showModal();
 };
@@ -666,6 +816,7 @@ function disegna() {
   aggiornaLegenda();
   $('n').textContent = posti.length;
   contaPaesi();
+  setTimeout(accadde, 600);
   posti.forEach((p, i) => {
     const box = el('div', '', 'scheda');
     const tutte = p.foto ? [].concat(p.foto) : [];
