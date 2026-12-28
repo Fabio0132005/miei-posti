@@ -77,6 +77,9 @@ header #elenco{margin-left:auto}
 #cerca input{width:190px;border-radius:99px;background:#fff;color:#12343b;border:0;padding:8px 14px}
 header #elenco{margin-left:0}
 .corpo .dati{margin-bottom:12px}
+.scheda .via{display:block;width:100%;margin:14px 0 0;background:#e8445a;border-color:#e8445a;color:#fff;font-weight:600}
+#zoom img{animation:appare .6s}
+@keyframes appare{from{opacity:.2}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -97,7 +100,7 @@ header #elenco{margin-left:0}
 <dialog id="zoom">
   <img id="grande" alt="">
   <div id="info"></div>
-  <div><button id="prima">‹ Precedente</button><button id="copertina">★ Usa come copertina</button><button id="chiudi">Chiudi</button><button id="dopo">Successiva ›</button></div>
+  <div><button id="prima">‹ Precedente</button><button id="play">▶ Riproduci</button><button id="copertina">★ Usa come copertina</button><button id="chiudi">Chiudi</button><button id="dopo">Successiva ›</button></div>
 </dialog>
 <dialog id="dlg">
   <form id="f" method="dialog">
@@ -181,25 +184,42 @@ function mostra(lista, k) {
   $('info').textContent = '';
   $('grande').onload = () => $('info').textContent = `Foto ${n + 1} di ${foto.length}`;
   $('grande').src = foto[n];
+  $('grande').getAnimations().forEach(a => { a.cancel(); a.play(); });
   $('copertina').disabled = n === 0;
+  $('play').hidden = foto.length < 2;
   $('copertina').textContent = n === 0 ? '★ È la copertina' : '★ Usa come copertina';
   if (!$('zoom').open) $('zoom').showModal();
 }
-$('prima').onclick = () => mostra(foto, n - 1);
-$('dopo').onclick = () => mostra(foto, n + 1);
+let timer = null;
+function ferma() { clearInterval(timer); timer = null; $('play').textContent = '▶ Riproduci'; }
+function riproduci() {
+  ferma();
+  if (n === foto.length - 1) mostra(foto, 0);
+  $('play').textContent = '⏸ Pausa';
+  timer = setInterval(() => {
+    mostra(foto, n + 1);
+    if (n === foto.length - 1) ferma();
+  }, 3500);
+}
+$('play').onclick = () => timer ? ferma() : riproduci();
+$('zoom').addEventListener('close', ferma);
+$('prima').onclick = () => { ferma(); mostra(foto, n - 1); };
+$('dopo').onclick = () => { ferma(); mostra(foto, n + 1); };
 $('chiudi').onclick = () => $('zoom').close();
 $('copertina').onclick = async () => {
+  ferma();
   const i = aperto, scelta = foto[n];
   const lista = [...posti];
   lista[i] = { ...lista[i], foto: [scelta, ...foto.filter((_, k) => k !== n)] };
   if (await salva(lista)) { $('zoom').close(); apriPannello[i](); }
 };
 $('zoom').onkeydown = e => {
+  if (e.key.startsWith('Arrow')) ferma();
   if (e.key === 'ArrowLeft') mostra(foto, n - 1);
   if (e.key === 'ArrowRight') mostra(foto, n + 1);
 };
 
-// Paesi: confini e nomi italiani (solo per conteggio ed elenco)
+// Paesi: confini e nomi italiani
 let confini = null;
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const json = u => fetch(CDN + u).then(x => { if (!x.ok) throw 0; return x.json(); });
@@ -224,7 +244,7 @@ function paese(lat, lng) {
 }
 const paesiDi = p => confini ? [...new Set((p.tappe || [[p.lat, p.lng]]).map(t => paese(t[0], t[1])).filter(Boolean))] : [];
 function contaPaesi() {
-  const n = new Set(posti.flatMap(paesiDi)).size;
+  const visti = new Set(posti.flatMap(paesiDi)), n = visti.size;
   $('paesi').textContent = confini ? n + (n === 1 ? ' Paese' : ' Paesi') : '';
 }
 Promise.all([json('world-atlas@2.0.2/countries-50m.json'), json('i18n-iso-countries@7.14.0/codes.json'), json('i18n-iso-countries@7.14.0/langs/it.json')])
@@ -334,6 +354,11 @@ function disegna() {
     if (periodo(p)) dati.append(el('span', '📅 ' + periodo(p)));
     (p.chi || '').split(',').map(c => c.trim()).filter(Boolean).forEach(c => dati.append(el('span', c)));
     corpo.append(dati);
+    if (tutte.length > 1) {
+      const via = el('button', '▶ Riproduci', 'via');
+      via.onclick = () => { aperto = i; mostra(tutte, 0); riproduci(); };
+      corpo.append(via);
+    }
     if (p.note) corpo.append(el('blockquote', p.note));
     if (tutte.length > 1) {
       const album = el('div', '', 'album');
