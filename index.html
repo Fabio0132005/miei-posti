@@ -175,6 +175,18 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
 .matrice i{flex:1;min-height:34px;background:repeating-linear-gradient(90deg,#22303a 0 2px,transparent 2px 4px,#22303a 4px 5px,transparent 5px 9px)}
 @media(max-width:520px){.matrice{width:76px;padding:8px}.tratta b{font-size:26px}}
 .corpo>.via{display:block;width:100%;margin:0 0 12px;border-radius:99px}
+body.cine header,body.cine #legenda,body.cine #tempo,body.cine #ricordo,body.cine .leaflet-control-container .leaflet-top{display:none}
+#cine{position:absolute;inset:0;z-index:1100;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:12px;padding:16px;box-sizing:border-box}
+#cine[hidden]{display:none}
+#titolo_volo{text-align:center;text-shadow:0 2px 8px #000,0 0 20px #000}
+#titolo_volo h2{margin:0;font:700 clamp(28px,6vw,52px) 'Fraunces',Georgia,serif}
+#titolo_volo p{margin:0}
+#foto_volo{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;width:100%}
+#foto_volo img{max-width:min(720px,90%);max-height:100%;box-sizing:border-box;border:8px solid #fff;border-radius:6px;box-shadow:0 20px 50px #000a;animation:appare .7s}
+#cine .comandi{justify-content:center}
+#cine .comandi button{background:#000a}
+.mezzo{background:none;border:0}
+.mezzo span{display:block;font-size:30px;line-height:36px;text-align:center;color:#fff;text-shadow:0 0 8px #000}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -195,7 +207,10 @@ header #cerca input{background:#eef4f3;padding:6px 14px;font-size:14px}
   <button id="imp">Importa</button>
   <input id="file" type="file" accept=".json" hidden>
 </header>
-<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="legenda" hidden></div><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
+<main id="area"><div id="map"></div><div id="cine" hidden>
+  <div id="titolo_volo"></div><div id="foto_volo"></div>
+  <div class="comandi"><button id="volo_pausa">⏸ Pausa</button><button id="volo_salta">⏭ Salta</button><button id="volo_esci">✕ Esci</button></div>
+</div><aside id="pannello" hidden></aside><div id="legenda" hidden></div><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
   <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
 <dialog id="passaporto">
   <div class="cima"><h2>Passaporto</h2><button id="chiudi_passa">Chiudi</button></div>
@@ -451,6 +466,90 @@ function mostraBiglietti() {
 }
 $('chiudi_bigl').onclick = () => $('biglietti').close();
 
+// volo cinematografico
+let giroVolo = 0, voloFermo = false, salta = false;
+async function volaTutti() {
+  if (!leggi_('viaggiCasa')) await impostaCasa();
+  const casa = leggi_('viaggiCasa');
+  const viaggi = [...posti].sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999'));
+  if (!casa || !viaggi.length) return;
+  const mio = ++giroVolo, qui = [casa.lat, casa.lng];
+  const satellite = esri('World_Imagery', 18), scena = L.layerGroup();
+  const fine = () => mio !== giroVolo;
+  // attesa che rispetta pausa, salto e uscita
+  const aspetta = ms => new Promise(ok => {
+    let passati = 0, prima = performance.now();
+    const passo = t => {
+      if (!voloFermo) passati += Math.max(0, t - prima);
+      prima = t;
+      if (fine() || salta || passati >= ms) ok(); else requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  });
+  const percorri = (linea, simbolo, ms) => new Promise(ok => {
+    const scia = L.polyline([linea[0]], { color: '#ffd166', weight: 3, smoothFactor: 0, interactive: false }).addTo(scena);
+    const icona = L.divIcon({ className: 'mezzo', iconSize: [36, 36], html: '<span>' + simbolo + '</span>' });
+    const mezzo = L.marker(linea[0], { icon: icona, interactive: false }).addTo(scena);
+    let passati = 0, prima = performance.now();
+    const passo = t => {
+      if (!voloFermo) passati += Math.max(0, t - prima);
+      prima = t;
+      if (fine()) return ok();
+      const u = salta ? 1 : Math.min(1, passati / ms), x = u * (linea.length - 1), k = Math.min(Math.floor(x), linea.length - 2);
+      const a = linea[k], b = linea[k + 1], pos = [a[0] + (b[0] - a[0]) * (x - k), a[1] + (b[1] - a[1]) * (x - k)];
+      mezzo.setLatLng(pos);
+      scia.setLatLngs([...linea.slice(0, k + 1), pos]);
+      const p1 = map.project(a, 5), p2 = map.project(b, 5), segno = mezzo.getElement().firstChild;
+      if (simbolo === '✈') segno.style.transform = 'rotate(' + Math.atan2(p2.y - p1.y, p2.x - p1.x) + 'rad)';
+      if (u < 1) requestAnimationFrame(passo); else { mezzo.remove(); ok(); }
+    };
+    requestAnimationFrame(passo);
+  });
+  chiudiPannello();
+  voloFermo = false; $('volo_pausa').textContent = '⏸ Pausa';
+  document.body.classList.add('cine'); $('cine').hidden = false;
+  map.removeLayer(layer); satellite.addTo(map); scena.addTo(map); riempi();
+  $('volo_esci').onclick = () => {
+    giroVolo++;
+    satellite.remove(); scena.remove(); layer.addTo(map);
+    document.body.classList.remove('cine'); $('cine').hidden = true;
+    riempi(); map.setView([25, 10], map.getMinZoom());
+  };
+  for (const [n, p] of viaggi.entries()) {
+    if (fine()) return;
+    salta = false; scena.clearLayers(); $('foto_volo').replaceChildren();
+    const meta = [p.lat, p.lng];
+    $('titolo_volo').replaceChildren(el('small', 'Viaggio ' + (n + 1) + ' di ' + viaggi.length), el('h2', p.nome), el('p', periodo(p)));
+    map.flyToBounds([qui, meta], { padding: [90, 90], maxZoom: 7, duration: 1.8 });
+    await aspetta(2000);
+    if (fine()) return;
+    const arco = curva([qui, meta]);
+    await percorri(arco, '✈', 3500);
+    if (fine()) return;
+    if (p.tappe) {
+      map.flyToBounds(p.tappe, { padding: [80, 80], duration: 1.6 });
+      await aspetta(1800);
+      if (fine()) return;
+      await percorri(curva(p.tappe), '🚗', 5000);
+    } else {
+      map.flyTo(meta, 10, { duration: 2.2 });
+      await aspetta(2600);
+    }
+    for (const src of [].concat(p.foto || []).slice(0, 4)) {
+      if (fine() || salta) break;
+      const img = new Image(); img.src = src; img.alt = '';
+      $('foto_volo').replaceChildren(img);
+      await aspetta(2600);
+    }
+  }
+  if (fine()) return;
+  $('foto_volo').replaceChildren();
+  $('titolo_volo').replaceChildren(el('h2', 'Fine del volo'), el('p', viaggi.length + ' viaggi'));
+  map.flyTo([25, 10], map.getMinZoom(), { duration: 2.5 });
+}
+$('volo_pausa').onclick = () => { voloFermo = !voloFermo; $('volo_pausa').textContent = voloFermo ? '▶ Riprendi' : '⏸ Pausa'; };
+$('volo_salta').onclick = () => { salta = true; };
+
 function mostraElenco() {
   const box = el('div', '', 'corpo'), lista = el('div', '', 'lista');
   const scelta = (titolo, valori, attuale, cambia) => {
@@ -468,7 +567,9 @@ function mostraElenco() {
   filtroTipo.onchange = () => { genere = filtroTipo.value; mostraElenco(); };
   const apriBigl = el('button', 'Carte d’imbarco', 'via');
   apriBigl.onclick = mostraBiglietti;
-  box.append(el('h2', 'I miei viaggi'), numeri(), apriBigl,
+  const apriVolo = el('button', '✈ Volo tra i viaggi', 'via');
+  apriVolo.onclick = volaTutti;
+  box.append(el('h2', 'I miei viaggi'), numeri(), apriVolo, apriBigl,
     scelta('Tutti gli anni', posti.map(p => (p.data || '').slice(0, 4)).filter(Boolean), anno, v => anno = v),
     scelta('Tutte le persone', posti.flatMap(nomi), persona, v => persona = v), filtroTipo, lista);
   posti.map((p, i) => [p, i])
