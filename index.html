@@ -80,6 +80,12 @@ header #elenco{margin-left:0}
 .scheda .via{display:block;width:100%;margin:14px 0 0;background:#e8445a;border-color:#e8445a;color:#fff;font-weight:600}
 #zoom img{animation:appare .6s}
 @keyframes appare{from{opacity:.2}}
+#tempo{position:absolute;z-index:900;left:14px;bottom:24px;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:99px;background:var(--bg);box-shadow:0 6px 18px #0006}
+#tempo[hidden]{display:none}
+#tempo input{width:min(220px,40vw);padding:0;border:0;accent-color:#e8445a}
+#tempo button{border-radius:99px;width:36px;height:36px;padding:0}
+#tempo b{min-width:88px;font-size:14px}
+.dati button.nome{padding:6px 12px;border-radius:99px;background:#1d8a8a33;border:1px solid #1d8a8a;font-size:14px}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -95,7 +101,7 @@ header #elenco{margin-left:0}
   <button id="imp">Importa</button>
   <input id="file" type="file" accept=".json" hidden>
 </header>
-<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="barra" hidden><span id="conta"></span>
+<main id="area"><div id="map"></div><aside id="pannello" hidden></aside><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><input id="cursore" type="range" step="1" aria-label="Anno"><b id="quale"></b></div><div id="barra" hidden><span id="conta"></span>
   <button id="indietro">Togli ultima</button><button id="fine_perc">Fine</button><button id="stop">Annulla</button></div></main>
 <dialog id="zoom">
   <img id="grande" alt="">
@@ -270,6 +276,7 @@ Promise.all([json('world-atlas@2.0.2/countries-50m.json'), json('i18n-iso-countr
 let anno = '', persona = '', genere = '';
 const nomi = p => (p.chi || '').split(',').map(c => c.trim()).filter(Boolean);
 function vai(i) {
+  if (fino !== null) { fermaTempo(); fino = null; disegna(); }
   const p = posti[i];
   if (p.tappe) map.fitBounds(p.tappe, { padding: [60, 60] }); else map.setView([p.lat, p.lng], 7);
   apriPannello[i]();
@@ -349,9 +356,33 @@ $('cerca').onsubmit = async e => {
   L.popup().setLatLng(qui).setContent(box).openOn(map);
 };
 
+let fino = null, giro = null;
+function anni() { return posti.map(p => +(p.data || '').slice(0, 4)).filter(Boolean); }
+function aggiornaTempo() {
+  const a = anni(), min = Math.min(...a), max = Math.max(...a);
+  $('tempo').hidden = !(max > min);
+  if (!(max > min) || fino >= max) fino = null;
+  $('cursore').min = min; $('cursore').max = max;
+  $('cursore').value = fino ?? max;
+  $('quale').textContent = fino === null ? 'Tutti' : 'Fino al ' + fino;
+}
+function fermaTempo() { clearInterval(giro); giro = null; $('scorri').textContent = '▶'; }
+function vaiAnno(v) { fino = v >= +$('cursore').max ? null : v; disegna(); }
+$('cursore').oninput = () => { fermaTempo(); vaiAnno(+$('cursore').value); };
+$('scorri').onclick = () => {
+  if (giro) return fermaTempo();
+  vaiAnno(+$('cursore').min);
+  $('scorri').textContent = '⏸';
+  giro = setInterval(() => {
+    vaiAnno(fino + 1);
+    if (fino === null) fermaTempo();
+  }, 1500);
+};
+
 function disegna() {
   layer.clearLayers();
   chiudiPannello();
+  aggiornaTempo();
   $('n').textContent = posti.length;
   contaPaesi();
   posti.forEach((p, i) => {
@@ -365,7 +396,12 @@ function disegna() {
     testata.append(titolo);
     const corpo = el('div', '', 'corpo'), dati = el('div', '', 'dati');
     if (periodo(p)) dati.append(el('span', '📅 ' + periodo(p)));
-    (p.chi || '').split(',').map(c => c.trim()).filter(Boolean).forEach(c => dati.append(el('span', c)));
+    (p.chi || '').split(',').map(c => c.trim()).filter(Boolean).forEach(c => {
+      const b = el('button', c, 'nome');
+      b.title = 'Tutti i viaggi con ' + c;
+      b.onclick = () => { persona = c; anno = ''; genere = ''; mostraElenco(); $('pannello').scrollTop = 0; };
+      dati.append(b);
+    });
     if (TIPI[tipoDi(p)]) dati.append(el('span', TIPI[tipoDi(p)].icona + ' ' + TIPI[tipoDi(p)].nome));
     corpo.append(dati);
     if (tutte.length > 1) {
@@ -384,14 +420,16 @@ function disegna() {
     x.onclick = () => { if (confirm('Eliminare ' + p.nome + '?')) salva(posti.filter((_, j) => j !== i)); };
     corpo.append(m, x);
     box.append(testata, corpo);
-    L.marker([p.lat, p.lng], { icon: puntina(tipoDi(p)), tipo: tipoDi(p), title: p.nome }).on('click', apriPannello[i] = () => {
+    const visibile = fino === null || (p.data && +p.data.slice(0, 4) <= fino);
+    const segno = L.marker([p.lat, p.lng], { icon: puntina(tipoDi(p)), tipo: tipoDi(p), title: p.nome }).on('click', apriPannello[i] = () => {
       const chiudi = el('button', '✕', 'chiudi');
       chiudi.onclick = chiudiPannello;
       $('pannello').replaceChildren(chiudi, box);
       $('pannello').hidden = false;
       $('pannello').scrollTop = 0;
-    }).addTo(layer);
-    if (p.tappe) L.polyline(p.tappe, { color: '#ea4335', weight: 4, dashArray: '8 8' })
+    });
+    if (visibile) segno.addTo(layer);
+    if (visibile && p.tappe) L.polyline(p.tappe, { color: '#ea4335', weight: 4, dashArray: '8 8' })
       .on('click', e => { L.DomEvent.stop(e); apriPannello[i](); }).addTo(layer);
   });
 }
