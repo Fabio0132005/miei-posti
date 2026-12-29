@@ -242,6 +242,7 @@ body.cine header,body.cine #legenda,body.cine #tempo,body.cine #ricordo,body.cin
     <label>Dal <input id="data" type="date"></label>
     <label>Al <input id="fine" type="date"></label>
     <select id="tipo"><option value="">Tipo di viaggio…</option><option value="mare">Mare</option><option value="lago">Lago</option><option value="citta">Città</option><option value="montagna">Montagna</option><option value="strada">On the road</option></select>
+    <select id="mezzo"><option value="">Ci sono andato in aereo</option><option value="auto">In auto</option><option value="treno">In treno</option><option value="nave">In nave</option></select>
     <input id="chi" placeholder="Chi c'era con te">
     <select id="voto"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
     <textarea id="note" rows="3" placeholder="Un ricordo"></textarea>
@@ -501,6 +502,7 @@ async function volaTutti() {
       scia.setLatLngs([...linea.slice(0, k + 1), pos]);
       const p1 = map.project(a, 5), p2 = map.project(b, 5), segno = mezzo.getElement().firstChild;
       if (simbolo === '✈') segno.style.transform = 'rotate(' + Math.atan2(p2.y - p1.y, p2.x - p1.x) + 'rad)';
+      else segno.style.transform = p2.x > p1.x ? 'scaleX(-1)' : ''; // le icone guardano a sinistra
       if (u < 1) requestAnimationFrame(passo); else { mezzo.remove(); ok(); }
     };
     requestAnimationFrame(passo);
@@ -525,8 +527,8 @@ async function volaTutti() {
     map.flyToBounds([qui, meta], { padding: [90, 90], maxZoom: 7, duration: 1.8 });
     await aspetta(2000);
     if (fine()) return;
-    const arco = curva([qui, meta]);
-    await percorri(arco, '✈', 3500);
+    const simbolo = { auto: '🚗', treno: '🚆', nave: '🚢' }[p.mezzo] || '✈';
+    await percorri(simbolo === '✈' ? curva([qui, meta]) : [qui, meta], simbolo, 3500);
     if (fine()) return;
     if (p.tappe) {
       map.flyToBounds(p.tappe, { padding: [80, 80], duration: 1.6 });
@@ -1044,7 +1046,7 @@ function apri(i) {
   modifica = i;
   $('f').reset();
   const p = posti[i];
-  if (p) ['nome', 'data', 'fine', 'tipo', 'chi', 'voto', 'note'].forEach(k => $(k).value = p[k] || '');
+  if (p) ['nome', 'data', 'fine', 'tipo', 'mezzo', 'chi', 'voto', 'note'].forEach(k => $(k).value = p[k] || '');
   chiudiPannello();
   $('dlg').showModal();
 }
@@ -1088,7 +1090,7 @@ async function leggi(file) {
 $('f').onsubmit = async e => {
   e.preventDefault();
   const p = modifica === null ? { lat: punto.lat, lng: punto.lng } : { ...posti[modifica] };
-  ['nome', 'data', 'fine', 'tipo', 'chi', 'voto', 'note'].forEach(k => p[k] = $(k).value);
+  ['nome', 'data', 'fine', 'tipo', 'mezzo', 'chi', 'voto', 'note'].forEach(k => p[k] = $(k).value);
   try {
     const nuove = await Promise.all([...$('foto').files].map(leggi));
     if (nuove.length) p.foto = [].concat(p.foto || [], nuove);
