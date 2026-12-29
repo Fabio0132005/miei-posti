@@ -187,6 +187,9 @@ body.cine header,body.cine #legenda,body.cine #tempo,body.cine #ricordo,body.cin
 #cine .comandi button{background:#000a}
 .mezzo{background:none;border:0}
 .mezzo span{display:block;font-size:30px;line-height:36px;text-align:center;color:#fff;text-shadow:0 0 8px #000}
+#conto{position:absolute;z-index:900;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;max-width:70%;padding:6px 18px;border:0;border-radius:99px;background:#fffffff0;color:#12343b;box-shadow:0 3px 12px #0003}
+#conto[hidden],body.cine #conto{display:none}
+#conto b{font:700 24px 'Fraunces',Georgia,serif;color:#e8445a}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -207,7 +210,7 @@ body.cine header,body.cine #legenda,body.cine #tempo,body.cine #ricordo,body.cin
   <button id="imp">Importa</button>
   <input id="file" type="file" accept=".json" hidden>
 </header>
-<main id="area"><div id="map"></div><div id="cine" hidden>
+<main id="area"><div id="map"></div><button id="conto" hidden></button><div id="cine" hidden>
   <div id="titolo_volo"></div><div id="foto_volo"></div>
   <div class="comandi"><label><span id="brano_volo">♪ Musica</span><input id="musica_volo" type="file" accept="audio/*" hidden></label><button id="volo_pausa">⏸ Pausa</button><button id="volo_salta">⏭ Salta</button><button id="volo_esci">✕ Esci</button></div>
 </div><aside id="pannello" hidden></aside><div id="legenda" hidden></div><div id="tempo" hidden><button id="scorri" title="Riproduci gli anni">▶</button><span id="etichette"></span></div><div id="barra" hidden><span id="conta"></span>
@@ -230,6 +233,15 @@ body.cine header,body.cine #legenda,body.cine #tempo,body.cine #ricordo,body.cin
 <dialog id="biglietti">
   <div class="cima"><h2>Le mie carte d’imbarco</h2><button id="chiudi_bigl">Chiudi</button></div>
   <div id="scaffale"></div>
+</dialog>
+<dialog id="prossimo">
+  <form id="f_prossimo">
+    <input id="meta" placeholder="Dove vai?" required>
+    <label>Partenza <input id="partenza" type="date" required></label>
+    <button>Salva</button>
+    <button type="button" id="togli_prossimo">Elimina conto alla rovescia</button>
+    <button type="button" id="chiudi_prossimo">Annulla</button>
+  </form>
 </dialog>
 <dialog id="zoom">
   <img id="grande" alt="">
@@ -586,7 +598,9 @@ function mostraElenco() {
   apriBigl.onclick = mostraBiglietti;
   const apriVolo = el('button', '✈ Volo tra i viaggi', 'via');
   apriVolo.onclick = volaTutti;
-  box.append(el('h2', 'I miei viaggi'), numeri(), apriVolo, apriBigl,
+  const apriProssimo = el('button', '⏳ Prossimo viaggio', 'via');
+  apriProssimo.onclick = modificaProssimo;
+  box.append(el('h2', 'I miei viaggi'), numeri(), apriProssimo, apriVolo, apriBigl,
     scelta('Tutti gli anni', posti.map(p => (p.data || '').slice(0, 4)).filter(Boolean), anno, v => anno = v),
     scelta('Tutte le persone', posti.flatMap(nomi), persona, v => persona = v), filtroTipo, lista);
   posti.map((p, i) => [p, i])
@@ -704,6 +718,35 @@ telaG.onpointerup = e => {
   const p = punti.find(p => Math.hypot(p.x - (e.clientX - b.left), p.y - (e.clientY - b.top)) < 14);
   if (p) { $('globo').close(); vai(p.i); }
 };
+
+// conto alla rovescia per il prossimo viaggio
+function aggiornaConto() {
+  const p = leggi_('viaggiProssimo');
+  $('conto').hidden = !p;
+  if (!p) return;
+  const [a, m, g] = p.data.split('-').map(Number), oggi = new Date();
+  const giorni = Math.round((Date.UTC(a, m - 1, g) - Date.UTC(oggi.getFullYear(), oggi.getMonth(), oggi.getDate())) / 864e5);
+  const testo = giorni > 1 ? [giorni, 'giorni a ' + p.nome] : giorni === 1 ? ['1', 'giorno a ' + p.nome]
+    : giorni === 0 ? ['Oggi', 'si parte per ' + p.nome] : ['✓', p.nome + ': aggiungilo ai viaggi'];
+  $('conto').replaceChildren(el('b', testo[0]), el('span', testo[1]));
+}
+function modificaProssimo() {
+  const p = leggi_('viaggiProssimo');
+  $('meta').value = p ? p.nome : '';
+  $('partenza').value = p ? p.data : '';
+  $('togli_prossimo').hidden = !p;
+  chiudiPannello(); $('prossimo').showModal();
+}
+$('conto').onclick = modificaProssimo;
+$('f_prossimo').onsubmit = e => {
+  e.preventDefault();
+  scrivi_('viaggiProssimo', { nome: $('meta').value.trim(), data: $('partenza').value });
+  $('prossimo').close(); aggiornaConto();
+};
+$('togli_prossimo').onclick = () => { scrivi_('viaggiProssimo', null); $('prossimo').close(); aggiornaConto(); };
+$('chiudi_prossimo').onclick = () => $('prossimo').close();
+aggiornaConto();
+setInterval(aggiornaConto, 60000);
 
 // accadde in questi giorni (entro 10 giorni, anni passati)
 let ricordato = false;
